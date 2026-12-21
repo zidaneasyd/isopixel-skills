@@ -154,12 +154,6 @@
       const bufferCtx = buffer.getContext("2d");
       const image = bufferCtx.createImageData(WORLD_W, WORLD_H);
       const data = image.data;
-      const waterMask = document.createElement("canvas");
-      waterMask.width = WORLD_W;
-      waterMask.height = BUFFER_H;
-      const waterMaskCtx = waterMask.getContext("2d");
-      const waterMaskImage = waterMaskCtx.createImageData(WORLD_W, WORLD_H);
-      const waterMaskData = waterMaskImage.data;
       const samplers = {
         sampleGrassRgb: (x, y, bayer) => sampleGrassRgb(geom, theme, x, y, bayer)
       };
@@ -171,7 +165,6 @@
           const bayer = getBayerThreshold(x, y);
           const boundaryFields = { waterF: field, sandF: -1, soilF: -1, dryF: -1 };
           const index = (y * WORLD_W + x) * 4;
-          if (field > 0) waterMaskData[index + 3] = 255;
           let rgb;
           if (field > 0.16) {
             rgb = sampleCalmLakeRgb(geom, theme, x, y, bayer, -field);
@@ -192,10 +185,9 @@
         }
       }
       bufferCtx.putImageData(image, 0, 0);
-      waterMaskCtx.putImageData(waterMaskImage, 0, 0);
       drawSideWall(bufferCtx, "left");
       drawSideWall(bufferCtx, "right");
-      return { buffer, waterMask };
+      return buffer;
     }
 
     function drawSideWall(bufferCtx, side) {
@@ -321,12 +313,14 @@
       return layer;
     }
 
-    const { buffer: terrainBuffer, waterMask } = buildTerrainBuffer();
+    const terrainBuffer = buildTerrainBuffer();
     const reeds = makeReedLocations();
     const reedLayer = buildReedLayer();
     const reflectionLayer = buildIsoReflectionLayer({
       pond: POND,
-      waterMask,
+      width: WORLD_W,
+      height: BUFFER_H,
+      surfaceAt,
       objects: reeds,
       drawObject: (targetCtx, reed) => drawReedAt(targetCtx, reed, false)
     });

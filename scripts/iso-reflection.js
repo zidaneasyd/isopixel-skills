@@ -6,6 +6,32 @@ import { fbmNoise } from "./noise-and-dither.js";
 
 const clamp01 = (value) => Math.max(0, Math.min(1, value));
 
+export function createWaterSurfaceMask(width, height, surfaceAt, waterSurface = "water") {
+  if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < 1) {
+    throw new RangeError("mask width and height must be positive integers");
+  }
+  if (typeof surfaceAt !== "function") {
+    throw new TypeError("surfaceAt must return the active surface at integer world coordinates");
+  }
+
+  const mask = document.createElement("canvas");
+  mask.width = width;
+  mask.height = height;
+  const maskCtx = mask.getContext("2d");
+  const image = maskCtx.createImageData(width, height);
+  const data = image.data;
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (surfaceAt(x, y) === waterSurface) {
+        data[(y * width + x) * 4 + 3] = 255;
+      }
+    }
+  }
+  maskCtx.putImageData(image, 0, 0);
+  return mask;
+}
+
 export function getReflectionSectorWeight(
   object,
   pond,
@@ -30,7 +56,11 @@ export function getReflectionSectorWeight(
 
 export function buildIsoReflectionLayer({
   pond,
-  waterMask,
+  width = null,
+  height = null,
+  surfaceAt,
+  waterSurface = "water",
+  waterMask = null,
   objects,
   drawObject,
   centerAngle = Math.PI / 2,
@@ -45,21 +75,38 @@ export function buildIsoReflectionLayer({
   rowAlphaMin = 0.75,
   rowAlphaRange = 0.25
 }) {
-  if (!waterMask || !Number.isInteger(waterMask.width) || !Number.isInteger(waterMask.height)) {
-    throw new TypeError("waterMask must be a canvas with integer dimensions");
-  }
   if (!Array.isArray(objects) || typeof drawObject !== "function") {
     throw new TypeError("objects and drawObject are required");
+  }
+  if (typeof surfaceAt !== "function") {
+    throw new TypeError("surfaceAt is required so reflections can be restricted to the active water tile");
   }
   if (!(pond.rx > 0) || !(pond.ry > 0)) {
     throw new RangeError("pond rx and ry must be greater than zero");
   }
 
-  const width = waterMask.width;
-  const height = waterMask.height;
+  const maskWidth = width ?? waterMask?.width;
+  const maskHeight = height ?? waterMask?.height;
+  if (!Number.isInteger(maskWidth) || maskWidth < 1 || !Number.isInteger(maskHeight) || maskHeight < 1) {
+    throw new TypeError("provide positive integer width and height or a waterMask");
+  }
+  if (waterMask && (!Number.isInteger(waterMask.width) || !Number.isInteger(waterMask.height))) {
+    throw new TypeError("waterMask must be a canvas with integer dimensions");
+  }
+  if (waterMask && (waterMask.width !== maskWidth || waterMask.height !== maskHeight)) {
+    throw new RangeError("waterMask dimensions must match width and height");
+  }
+  const surfaceMask = createWaterSurfaceMask(maskWidth, maskHeight, surfaceAt, waterSurface);
+  if (waterMask) {
+    const maskCtx = surfaceMask.getContext("2d");
+    maskCtx.globalCompositeOperation = "destination-in";
+    maskCtx.drawImage(waterMask, 0, 0);
+    maskCtx.globalCompositeOperation = "source-over";
+  }
+
   const source = document.createElement("canvas");
-  source.width = width;
-  source.height = height;
+  source.width = maskWidth;
+  source.height = maskHeight;
   const sourceCtx = source.getContext("2d");
   sourceCtx.imageSmoothingEnabled = false;
 
@@ -76,31 +123,31 @@ export function buildIsoReflectionLayer({
   }
 
   sourceCtx.globalCompositeOperation = "destination-in";
-  sourceCtx.drawImage(waterMask, 0, 0);
+  sourceCtx.drawImage(surfaceMask, 0, 0);
   sourceCtx.globalCompositeOperation = "source-atop";
   sourceCtx.fillStyle = `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${tintAlpha})`;
-  sourceCtx.fillRect(0, 0, width, height);
+  sourceCtx.fillRect(0, 0, maskWidth, maskHeight);
   sourceCtx.globalCompositeOperation = "source-over";
 
   const reflection = document.createElement("canvas");
-  reflection.width = width;
-  reflection.height = height;
+  reflection.width = maskWidth;
+  reflection.height = maskHeight;
   const reflectionCtx = reflection.getContext("2d");
   reflectionCtx.imageSmoothingEnabled = false;
 
-  for (let y = 0; y < height; y++) {
+  for (let y = 0; y < maskHeight; y++) {
     const wave = fbmNoise(0, y, rowNoiseScale, 2, 191, 613);
     const offsetX = Math.round((wave - 0.5) * distortionPx);
     const band = fbmNoise(0, y, bandNoiseScale, 2, 347, 109);
     if (band < minBandNoise) continue;
 
     reflectionCtx.globalAlpha = rowAlphaMin + band * rowAlphaRange;
-    reflectionCtx.drawImage(source, 0, y, width, 1, offsetX, y, width, 1);
+    reflectionCtx.drawImage(source, 0, y, maskWidth, 1, offsetX, y, maskWidth, 1);
   }
 
   reflectionCtx.globalAlpha = 1;
   reflectionCtx.globalCompositeOperation = "destination-in";
-  reflectionCtx.drawImage(waterMask, 0, 0);
+  reflectionCtx.drawImage(surfaceMask, 0, 0);
   reflectionCtx.globalCompositeOperation = "source-over";
   return reflection;
 }
