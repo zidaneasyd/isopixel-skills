@@ -64,10 +64,11 @@
     import { createIsoGeometry, insideTopDiamond, isoTileToScreenTop } from "../scripts/iso-ground-builder.js";
     import { drawConnectedShadow } from "../scripts/iso-object-factory.js";
     import { sampleBoundaryAwareRgb } from "../scripts/iso-tile-boundaries.js";
-    import { buildIsoReflectionLayer } from "../scripts/iso-reflection.js";
+    import { buildIsoReflectionLayers } from "../scripts/iso-reflection.js";
     import { sampleGrassRgb } from "../tiles/grass.js";
     import { sampleCalmLakeRgb } from "../tiles/water.js";
     import { drawReed } from "../objects/reed.js";
+    import { drawTeakTree } from "../objects/teak-tree.js";
 
     const canvas = document.getElementById("plane");
     const ctx = canvas.getContext("2d");
@@ -91,7 +92,10 @@
     });
     const BUFFER_H = WORLD_H + SIDE_HEIGHT;
     const cx = geom.cx;
-    const POND = { cx: 700, cy: 320, rx: 225, ry: 112 };
+    const PONDS = [
+      { cx: 610, cy: 324, rx: 82, ry: 68, seedX: 131, seedY: 47 },
+      { cx: 790, cy: 324, rx: 82, ry: 68, seedX: 373, seedY: 211 }
+    ];
 
     const themes = {
       pagi:  { background: "#b7c5af", filter: [1.12, 1.08, .92] },
@@ -111,6 +115,11 @@
         light: [236, 218, 152], mid: [216, 196, 128], olive: [194, 174, 108],
         shade: [170, 150, 92], straw: [248, 236, 184]
       },
+      teak: {
+        H: [194, 218, 92], B: [158, 188, 66], M: [126, 158, 54], D: [96, 126, 44],
+        S: [70, 96, 34], T: [50, 72, 26], U: [34, 50, 18],
+        k: [166, 134, 96], b: [130, 102, 70], d: [94, 72, 48], e: [60, 44, 28]
+      },
       sideLeft: { light: [134, 106, 78], dark: [112, 87, 63], rim: [86, 66, 48] },
       sideRight: { light: [104, 81, 60], dark: [84, 65, 48], rim: [64, 49, 36] },
       shadow: { reedDark: [36, 56, 34], reedDeep: [48, 72, 44] }
@@ -125,13 +134,17 @@
     let hover = null;
     let dpr = 1;
 
-    function pondField(x, y) {
-      const dx = (x - POND.cx) / POND.rx;
-      const dy = (y - POND.cy) / POND.ry;
+    function pondFieldAt(pond, x, y) {
+      const dx = (x - pond.cx) / pond.rx;
+      const dy = (y - pond.cy) / pond.ry;
       const distance = Math.hypot(dx - dy * 0.10, dy + dx * 0.08);
-      const warp = (fbmNoise(x, y, 46, 3, 131, 47) - 0.5) * 0.18
-        + (fbmNoise(x, y, 19, 2, 373, 211) - 0.5) * 0.07;
+      const warp = (fbmNoise(x, y, 46, 3, pond.seedX, pond.seedY) - 0.5) * 0.18
+        + (fbmNoise(x, y, 19, 2, pond.seedY + 173, pond.seedX + 251) - 0.5) * 0.07;
       return 1 - (distance + warp);
+    }
+
+    function pondField(x, y) {
+      return Math.max(...PONDS.map((pond) => pondFieldAt(pond, x, y)));
     }
 
     function mixRgb(a, b, amount) {
@@ -303,6 +316,17 @@
       );
     }
 
+    function drawReflectionSource(targetCtx, plant) {
+      if (plant.type === "teak") {
+        drawTeakTree(targetCtx, geom, theme, plant.x, plant.y, {
+          seed: plant.seed,
+          scale: plant.scale
+        }, { clipToDiamond: false });
+        return;
+      }
+      drawReedAt(targetCtx, plant, false);
+    }
+
     function buildReedLayer() {
       const layer = document.createElement("canvas");
       layer.width = WORLD_W;
@@ -310,19 +334,33 @@
       const layerCtx = layer.getContext("2d");
       layerCtx.imageSmoothingEnabled = false;
       for (const reed of reeds) drawReedAt(layerCtx, reed, true);
+      drawReflectionSource(layerCtx, tallPlant);
       return layer;
     }
 
     const terrainBuffer = buildTerrainBuffer();
     const reeds = makeReedLocations();
+    const tallPlant = { type: "teak", x: 700, y: 256, seed: 3197, scale: 0.92 };
+    const scenePlants = [...reeds, tallPlant];
     const reedLayer = buildReedLayer();
-    const reflectionLayer = buildIsoReflectionLayer({
-      pond: POND,
+    const reflectionLayers = buildIsoReflectionLayers({
       width: WORLD_W,
       height: BUFFER_H,
       surfaceAt,
-      objects: reeds,
-      drawObject: (targetCtx, reed) => drawReedAt(targetCtx, reed, false)
+      objects: scenePlants,
+      getObjectBounds(plant) {
+        if (plant.type === "teak") {
+          return {
+            x: plant.x - 58,
+            y: plant.y - 220,
+            width: 116,
+            height: 220,
+            baseY: plant.y
+          };
+        }
+        return { x: plant.x - 14, y: plant.y - 32, width: 28, height: 32, baseY: plant.y };
+      },
+      drawObject: drawReflectionSource
     });
 
     function resize() {
@@ -353,7 +391,9 @@
       ctx.translate(-Math.round(WORLD_W / 2), -Math.round(WORLD_H / 2));
       ctx.drawImage(bufferForTime(terrainBuffer, time), 0, 0);
       ctx.globalAlpha = 0.55;
-      ctx.drawImage(bufferForTime(reflectionLayer, time), 0, 0);
+      for (const layer of reflectionLayers) {
+        ctx.drawImage(bufferForTime(layer.canvas, time), layer.x, layer.y);
+      }
       ctx.globalAlpha = 1;
       ctx.drawImage(bufferForTime(reedLayer, time), 0, 0);
 

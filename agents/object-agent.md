@@ -17,7 +17,7 @@ description: Generate decoupled procedural pixel-art isometric props (multi-lobe
 
 **Rules:** Work only inside your owned scope. Do not read other agents' sub-skill bodies. Return only your outputs to the orchestrator, not full transcripts. Keep all colors read from THEME and all drawing on integer pixel coordinates.
 
-Optional object reflections are rendered into a separate layer with `scripts/iso-reflection.js`; clip them to the water mask, gate by an angular sector around the pond's far side, and composite between terrain and original objects.
+Optional object reflections are rendered into local per-water-component layers with `scripts/iso-reflection.js`; render each object sprite once, flip it at its base, clip it independently to every intersecting connected-water mask, and composite between terrain and original objects. Use full object bounds so tall silhouettes can reflect into more than one pond. Rebuild only when objects or terrain composition change.
 
 ---
 

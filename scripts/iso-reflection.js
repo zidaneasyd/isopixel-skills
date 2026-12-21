@@ -1,153 +1,248 @@
 /**
  * iso-reflection.js
- * Static, pixel-crisp reflections for objects above an isometric water surface.
+ * Static, pixel-crisp object reflections clipped to connected water bodies.
  */
 import { fbmNoise } from "./noise-and-dither.js";
 
-const clamp01 = (value) => Math.max(0, Math.min(1, value));
-
-export function createWaterSurfaceMask(width, height, surfaceAt, waterSurface = "water") {
-  if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < 1) {
-    throw new RangeError("mask width and height must be positive integers");
-  }
-  if (typeof surfaceAt !== "function") {
-    throw new TypeError("surfaceAt must return the active surface at integer world coordinates");
-  }
-
-  const mask = document.createElement("canvas");
-  mask.width = width;
-  mask.height = height;
-  const maskCtx = mask.getContext("2d");
-  const image = maskCtx.createImageData(width, height);
-  const data = image.data;
+function findWaterComponents(width, height, surfaceAt, waterSurface, minArea) {
+  const size = width * height;
+  const water = new Uint8Array(size);
+  const labels = new Int32Array(size);
+  const queue = new Int32Array(size);
 
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      if (surfaceAt(x, y) === waterSurface) {
-        data[(y * width + x) * 4 + 3] = 255;
-      }
+      if (surfaceAt(x, y) === waterSurface) water[y * width + x] = 1;
     }
   }
-  maskCtx.putImageData(image, 0, 0);
-  return mask;
+
+  const components = [];
+  let nextLabel = 0;
+  for (let start = 0; start < size; start++) {
+    if (!water[start] || labels[start]) continue;
+
+    const id = ++nextLabel;
+    let head = 0;
+    let tail = 0;
+    let minX = width, minY = height, maxX = -1, maxY = -1;
+    queue[tail++] = start;
+    labels[start] = id;
+
+    while (head < tail) {
+      const index = queue[head++];
+      const x = index % width;
+      const y = Math.floor(index / width);
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          if (ox === 0 && oy === 0) continue;
+          const nx = x + ox;
+          const ny = y + oy;
+          if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+          const neighbor = ny * width + nx;
+          if (!water[neighbor] || labels[neighbor]) continue;
+          labels[neighbor] = id;
+          queue[tail++] = neighbor;
+        }
+      }
+    }
+
+    if (tail >= minArea) {
+      components.push({
+        id,
+        area: tail,
+        x: minX,
+        y: minY,
+        width: maxX - minX + 1,
+        height: maxY - minY + 1
+      });
+    }
+  }
+
+  return components.map((component) => {
+    const mask = document.createElement("canvas");
+    mask.width = component.width;
+    mask.height = component.height;
+    const ctx = mask.getContext("2d");
+    const image = ctx.createImageData(component.width, component.height);
+    const data = image.data;
+
+    for (let y = 0; y < component.height; y++) {
+      for (let x = 0; x < component.width; x++) {
+        const worldIndex = (component.y + y) * width + component.x + x;
+        if (labels[worldIndex] === component.id) {
+          data[(y * component.width + x) * 4 + 3] = 255;
+        }
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    return { ...component, mask };
+  });
 }
 
-export function getReflectionSectorWeight(
-  object,
-  pond,
-  {
-    centerAngle = Math.PI / 2,
-    halfAngle = Math.PI * 0.34,
-    featherAngle = Math.PI / 24
-  } = {}
-) {
-  const dx = (object.x - pond.cx) / pond.rx;
-  const dy = (pond.cy - object.y) / pond.ry;
-  const angle = Math.atan2(dy, dx);
-  const delta = Math.abs(Math.atan2(
-    Math.sin(angle - centerAngle),
-    Math.cos(angle - centerAngle)
-  ));
-
-  if (delta >= halfAngle) return 0;
-  const weight = clamp01((halfAngle - delta) / featherAngle);
-  return weight * weight * (3 - 2 * weight);
+function defaultObjectBounds(object) {
+  const width = object.width ?? 64;
+  const height = object.height ?? 96;
+  return {
+    x: Math.round(object.x - width / 2),
+    y: Math.round(object.y - height),
+    width,
+    height,
+    baseY: object.baseY ?? object.y
+  };
 }
 
-export function buildIsoReflectionLayer({
-  pond,
-  width = null,
-  height = null,
+function intersects(a, b, margin = 0) {
+  return a.x - margin < b.x + b.width
+    && a.x + a.width + margin > b.x
+    && a.y - margin < b.y + b.height
+    && a.y + a.height + margin > b.y;
+}
+
+function renderObjectSprite(object, bounds, drawObject) {
+  const sprite = document.createElement("canvas");
+  sprite.width = Math.ceil(bounds.width);
+  sprite.height = Math.ceil(bounds.height);
+  const ctx = sprite.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(-bounds.x, -bounds.y);
+  drawObject(ctx, object);
+  return sprite;
+}
+
+function buildComponentReflection(component, reflectiveObjects, options) {
+  const { distortionPx, tint, tintAlpha, rowNoiseScale, bandNoiseScale, minBandNoise, rowAlphaMin, rowAlphaRange } = options;
+  const source = document.createElement("canvas");
+  source.width = component.width;
+  source.height = component.height;
+  const sourceCtx = source.getContext("2d");
+  sourceCtx.imageSmoothingEnabled = false;
+
+  for (const entry of reflectiveObjects) {
+    const { bounds, sprite, reflectedBounds } = entry;
+    if (!intersects(reflectedBounds, component, distortionPx)) continue;
+
+    sourceCtx.save();
+    sourceCtx.translate(-component.x, -component.y);
+    sourceCtx.translate(0, bounds.baseY * 2);
+    sourceCtx.scale(1, -1);
+    sourceCtx.drawImage(sprite, bounds.x, bounds.y);
+    sourceCtx.restore();
+  }
+
+  sourceCtx.globalCompositeOperation = "destination-in";
+  sourceCtx.drawImage(component.mask, 0, 0);
+  sourceCtx.globalCompositeOperation = "source-atop";
+  sourceCtx.fillStyle = `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${tintAlpha})`;
+  sourceCtx.fillRect(0, 0, component.width, component.height);
+  sourceCtx.globalCompositeOperation = "source-over";
+
+  const reflection = document.createElement("canvas");
+  reflection.width = component.width;
+  reflection.height = component.height;
+  const reflectionCtx = reflection.getContext("2d");
+  reflectionCtx.imageSmoothingEnabled = false;
+
+  for (let y = 0; y < component.height; y++) {
+    const worldY = component.y + y;
+    const wave = fbmNoise(0, worldY, rowNoiseScale, 2, 191, 613);
+    const offsetX = Math.round((wave - 0.5) * distortionPx);
+    const band = fbmNoise(0, worldY, bandNoiseScale, 2, 347, 109);
+    if (band < minBandNoise) continue;
+
+    reflectionCtx.globalAlpha = rowAlphaMin + band * rowAlphaRange;
+    reflectionCtx.drawImage(source, 0, y, component.width, 1, offsetX, y, component.width, 1);
+  }
+
+  reflectionCtx.globalAlpha = 1;
+  reflectionCtx.globalCompositeOperation = "destination-in";
+  reflectionCtx.drawImage(component.mask, 0, 0);
+  reflectionCtx.globalCompositeOperation = "source-over";
+  return {
+    id: component.id,
+    area: component.area,
+    x: component.x,
+    y: component.y,
+    canvas: reflection
+  };
+}
+
+export function buildIsoReflectionLayers({
+  width,
+  height,
   surfaceAt,
   waterSurface = "water",
-  waterMask = null,
   objects,
   drawObject,
-  centerAngle = Math.PI / 2,
-  halfAngle = Math.PI * 0.34,
-  featherAngle = Math.PI / 24,
+  getObjectBounds = defaultObjectBounds,
+  spriteCache = new Map(),
+  minWaterArea = 8,
+  distortionPx = 5,
   tint = [34, 79, 103],
   tintAlpha = 0.35,
-  distortionPx = 5,
   rowNoiseScale = 17,
   bandNoiseScale = 29,
   minBandNoise = 0.22,
   rowAlphaMin = 0.75,
   rowAlphaRange = 0.25
 }) {
-  if (!Array.isArray(objects) || typeof drawObject !== "function") {
-    throw new TypeError("objects and drawObject are required");
+  if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < 1) {
+    throw new RangeError("width and height must be positive integers");
   }
-  if (typeof surfaceAt !== "function") {
-    throw new TypeError("surfaceAt is required so reflections can be restricted to the active water tile");
+  if (typeof surfaceAt !== "function" || !Array.isArray(objects) || typeof drawObject !== "function") {
+    throw new TypeError("surfaceAt, objects, and drawObject are required");
   }
-  if (!(pond.rx > 0) || !(pond.ry > 0)) {
-    throw new RangeError("pond rx and ry must be greater than zero");
+  if (typeof getObjectBounds !== "function") {
+    throw new TypeError("getObjectBounds must be a function");
   }
-
-  const maskWidth = width ?? waterMask?.width;
-  const maskHeight = height ?? waterMask?.height;
-  if (!Number.isInteger(maskWidth) || maskWidth < 1 || !Number.isInteger(maskHeight) || maskHeight < 1) {
-    throw new TypeError("provide positive integer width and height or a waterMask");
+  if (!(spriteCache instanceof Map)) {
+    throw new TypeError("spriteCache must be a Map");
   }
-  if (waterMask && (!Number.isInteger(waterMask.width) || !Number.isInteger(waterMask.height))) {
-    throw new TypeError("waterMask must be a canvas with integer dimensions");
-  }
-  if (waterMask && (waterMask.width !== maskWidth || waterMask.height !== maskHeight)) {
-    throw new RangeError("waterMask dimensions must match width and height");
-  }
-  const surfaceMask = createWaterSurfaceMask(maskWidth, maskHeight, surfaceAt, waterSurface);
-  if (waterMask) {
-    const maskCtx = surfaceMask.getContext("2d");
-    maskCtx.globalCompositeOperation = "destination-in";
-    maskCtx.drawImage(waterMask, 0, 0);
-    maskCtx.globalCompositeOperation = "source-over";
+  if (!Number.isInteger(minWaterArea) || minWaterArea < 1) {
+    throw new RangeError("minWaterArea must be a positive integer");
   }
 
-  const source = document.createElement("canvas");
-  source.width = maskWidth;
-  source.height = maskHeight;
-  const sourceCtx = source.getContext("2d");
-  sourceCtx.imageSmoothingEnabled = false;
+  const components = findWaterComponents(width, height, surfaceAt, waterSurface, minWaterArea);
+  if (components.length === 0 || objects.length === 0) return [];
 
+  const reflectiveObjects = [];
   for (const object of objects) {
-    const weight = getReflectionSectorWeight(object, pond, { centerAngle, halfAngle, featherAngle });
-    if (weight === 0) continue;
+    const bounds = getObjectBounds(object);
+    if (!bounds || ![bounds.x, bounds.y, bounds.width, bounds.height, bounds.baseY].every(Number.isFinite)
+        || bounds.width <= 0 || bounds.height <= 0) {
+      throw new TypeError("getObjectBounds must return finite x, y, width, height, and baseY values");
+    }
+    const reflectedBounds = {
+      x: bounds.x,
+      y: bounds.baseY * 2 - bounds.y - bounds.height,
+      width: bounds.width,
+      height: bounds.height
+    };
+    if (!components.some((component) => intersects(reflectedBounds, component, distortionPx))) continue;
 
-    sourceCtx.save();
-    sourceCtx.globalAlpha = weight;
-    sourceCtx.translate(0, object.y * 2);
-    sourceCtx.scale(1, -1);
-    drawObject(sourceCtx, object);
-    sourceCtx.restore();
+    let sprite = spriteCache.get(object);
+    if (!sprite) {
+      sprite = renderObjectSprite(object, bounds, drawObject);
+      spriteCache.set(object, sprite);
+    }
+    reflectiveObjects.push({ bounds, sprite, reflectedBounds });
   }
 
-  sourceCtx.globalCompositeOperation = "destination-in";
-  sourceCtx.drawImage(surfaceMask, 0, 0);
-  sourceCtx.globalCompositeOperation = "source-atop";
-  sourceCtx.fillStyle = `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${tintAlpha})`;
-  sourceCtx.fillRect(0, 0, maskWidth, maskHeight);
-  sourceCtx.globalCompositeOperation = "source-over";
-
-  const reflection = document.createElement("canvas");
-  reflection.width = maskWidth;
-  reflection.height = maskHeight;
-  const reflectionCtx = reflection.getContext("2d");
-  reflectionCtx.imageSmoothingEnabled = false;
-
-  for (let y = 0; y < maskHeight; y++) {
-    const wave = fbmNoise(0, y, rowNoiseScale, 2, 191, 613);
-    const offsetX = Math.round((wave - 0.5) * distortionPx);
-    const band = fbmNoise(0, y, bandNoiseScale, 2, 347, 109);
-    if (band < minBandNoise) continue;
-
-    reflectionCtx.globalAlpha = rowAlphaMin + band * rowAlphaRange;
-    reflectionCtx.drawImage(source, 0, y, maskWidth, 1, offsetX, y, maskWidth, 1);
-  }
-
-  reflectionCtx.globalAlpha = 1;
-  reflectionCtx.globalCompositeOperation = "destination-in";
-  reflectionCtx.drawImage(surfaceMask, 0, 0);
-  reflectionCtx.globalCompositeOperation = "source-over";
-  return reflection;
+  const options = {
+    distortionPx,
+    tint,
+    tintAlpha,
+    rowNoiseScale,
+    bandNoiseScale,
+    minBandNoise,
+    rowAlphaMin,
+    rowAlphaRange
+  };
+  return components
+    .map((component) => buildComponentReflection(component, reflectiveObjects, options))
+    .filter((layer) => layer.canvas.width > 0 && layer.canvas.height > 0);
 }

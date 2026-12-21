@@ -30,7 +30,7 @@ This skill is an **orchestrator**. It dispatches small, independent agents, each
 7. **Bayangan statis 5 permukaan.** Semua bayangan menggunakan mode statis (matahari tepat di atas / midday) dari `scripts/iso-shadow-system.js` dengan `SHADOW_KEYS` untuk 5 permukaan: `grass` (`ground*`), `dry` (`dry*`), `soil` (`patch*`), `sand` (`sand*`), dan `water` (`water*`). Tanpa siklus bayangan dinamis.
 8. **Waktu saja (Pagi/Siang/Sore/Malam).** Gunakan `scripts/iso-atmosphere-filters.js` dan `scripts/iso-time-cycle.js` hanya untuk transisi warna dan jam waktu `pagi`, `siang`, `sore`, `malam` (tanpa musim, cuaca, purnama, palet kustom, atau animasi angin).
 9. **Standar UI & Inspektor 5 Tile.** Semua preview HTML menggunakan template `templates/iso-terrain-engine.html` (sudah terpasang inspektor 5 tile kiri, pengacakan noise deterministik `rng(seed)`, dan `fitCamera` `leftClear`) sesuai `references/ui-standard.md`.
-10. **Refleksi statis.** Render pantulan objek di layer terpisah memakai `scripts/iso-reflection.js`; beri modul sampler permukaan aktif (`surfaceAtMulti`/`terrainAt`) agar mask water dibuat otomatis hanya pada tile `water`, batasi sektor sudut, dan jaga pixel tetap crisp tanpa RAF khusus refleksi (`references/reflection.md`).
+10. **Refleksi statis.** Render pantulan memakai `scripts/iso-reflection.js`; beri sampler permukaan aktif (`surfaceAtMulti`/`terrainAt`) agar water dikelompokkan otomatis per kolam, pantulkan seluruh sprite objek pada pangkalnya, lalu clip ke mask tiap kolam yang disentuh. Cache/build ulang hanya saat objek atau komposisi berubah; tidak ada RAF refleksi (`references/reflection.md`).
 
 ## Dispatch Plan
 
@@ -45,7 +45,7 @@ This skill is an **orchestrator**. It dispatches small, independent agents, each
 3. Insert `createIsoGeometry`, `buildTerrainBuffer`, tile catalog, and boundary helpers from `ground-agent`.
 4. Insert static midday shadows and `SHADOW_KEYS` from `shadow-agent` (`iso-shadow-system.js`).
 5. Insert `buildObjectLayer` / `renderObjectToSprite` and free placement from `object-agent`.
-6. Pass the active terrain surface sampler to `scripts/iso-reflection.js`; let it create a mask for `water` tiles automatically, then composite reflections above terrain and below original objects.
+6. Pass the active terrain surface sampler and full object bounds to `scripts/iso-reflection.js`; let it split connected water into local masks and composite reflected layers above terrain and below original objects.
 7. Insert `createCameraController` from `camera-agent` and attach to the canvas.
 8. Wire time-of-day filter/clock (`iso-atmosphere-filters.js`, `iso-time-cycle.js`) and emit one self-contained HTML file.
 
@@ -56,7 +56,7 @@ This skill is an **orchestrator**. It dispatches small, independent agents, each
 - Each script in `scripts/` and `objects/` parses cleanly (`node --input-type=module --check`).
 - 5 tile types (`grass`, `dry`, `soil`, `sand`, `water`) render with organic boundaries.
 - Static midday shadows match all 5 surface keys via `SHADOW_KEYS`.
-- Reflections derive their mask from the active surface sampler, so no non-water tile receives reflected pixels; original objects render above the reflection layer.
+- Reflections derive per-pond masks from the active surface sampler, clip tall-object reflections independently into each touched pond, and never write reflected pixels to non-water tiles.
 - Only `pagi`, `siang`, `sore`, `malam` time controls exist (no season, weather, purnama, custom palette, wind animation, or dynamic shadow cycle).
 
 ## Reference Image → Procedural Object Workflow

@@ -17,7 +17,7 @@ Setiap skrip hanya memiliki **satu agen pemilik** di `agents/`.
 | `iso-shadow-system.js` | `shadow-agent` | Bayangan statis (midday) berbasis akumulator piksel & `SHADOW_KEYS` untuk 5 permukaan (`grass`, `dry`, `soil`, `sand`, `water`) |
 | `iso-object-factory.js` | `object-agent` | Orkestrator `objectLayer`, helper gambar objek, & ekspor `SHADOW_KEYS` |
 | `iso-free-placement.js` | `object-agent` | Penempatan objek bebas `(x, y)` anti-tabrakan elips 2:1 |
-| `iso-reflection.js` | `object-agent` | Layer pantulan statis dengan clipping mask air, sektor sudut, tint, dan distorsi baris noise |
+| `iso-reflection.js` | `object-agent` | Layer pantulan statis per komponen water terhubung, sprite objek ter-cache, clipping per kolam, tint, dan distorsi baris noise |
 | `iso-camera-controller.js` | `camera-agent` | DPR scaling, pan, cursor zoom, pulsing hover 4 segitiga sudut |
 
 ## 2. Katalog Tile (`tiles/`)

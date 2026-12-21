@@ -10,7 +10,7 @@ Skill modular untuk membangun scene terrain isometrik pixel-art 2D HTML5 Canvas 
 
 ## Contoh Mandiri
 
-Buka [`examples/iso-plane.html`](examples/iso-plane.html) untuk contoh plane isometrik dengan terrain grass dan kolam water organik berbasis noise dari katalog, alang-alang beserta pantulan bersudut yang otomatis di-mask ke tile water, hover permukaan, pan, zoom, dan filter waktu Pagi/Siang/Sore/Malam.
+Buka [`examples/iso-plane.html`](examples/iso-plane.html) untuk contoh plane isometrik dengan dua kolam water organik, pohon jati tinggi yang pantulannya terbagi ke kolam yang disentuh, serta alang-alang, hover, pan/zoom, dan filter waktu.
 
 ## Struktur
 
