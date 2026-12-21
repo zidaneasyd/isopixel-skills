@@ -1,6 +1,6 @@
 ---
 name: isopixel
-description: Build modular isometric pixel-art 2D HTML5 Canvas terrain scenes by orchestrating separate specialist agents (palette, noise/depth, ground, shadow, objects, camera) that each own one layer and return only their outputs, then assembling them into one runnable HTML file. Use when the user asks to create or modify an isometric pixel-art diorama, tile grid, or terrain scene with configurable tiles, noise, objects, static shadows, and time-of-day (pagi/siang/sore/malam).
+description: Build modular isometric pixel-art 2D HTML5 Canvas terrain scenes by orchestrating separate specialist agents (palette, noise/depth, ground, shadow, objects, camera) that each own one layer and return only their outputs, then assembling them into one runnable HTML file. Use when the user asks to create or modify an isometric pixel-art diorama, tile grid, or terrain scene with configurable tiles, noise, objects, static shadows, optional angular water reflections, and time-of-day (pagi/siang/sore/malam).
 ---
 
 # isopixel — Isometric Pixel-Art Terrain Builder (Multi-Agent)
@@ -15,7 +15,7 @@ This skill is an **orchestrator**. It dispatches small, independent agents, each
 | `agents/noise-depth-agent.md` | hashing, fBm noise, Bayer dithering, depth helpers (`scripts/noise-and-dither.js`), 5-tile coverage (`scripts/noise-coverage.js`) | none |
 | `agents/ground-agent.md` | `terrainBuffer`: diamond geometry, 5 tile types (`tiles/`), organic boundaries, side walls (`scripts/iso-ground-builder.js`, `scripts/iso-tile-boundaries.js`, `scripts/iso-tile-catalog.js`, `references/tile-boundaries.md`) | palette, noise-depth |
 | `agents/shadow-agent.md` | static midday surface-aware shadow accumulator & `SHADOW_KEYS` for 5 surfaces (`scripts/iso-shadow-system.js`) | palette, noise-depth, ground |
-| `agents/object-agent.md` | `objectLayer`, free collision-free placement (`scripts/iso-free-placement.js`), sprites (`scripts/iso-object-factory.js`), & modular catalog in `objects/` | palette, noise-depth, ground, shadow |
+| `agents/object-agent.md` | `objectLayer`, free collision-free placement (`scripts/iso-free-placement.js`), sprites (`scripts/iso-object-factory.js`), reflections (`scripts/iso-reflection.js`), & modular catalog in `objects/` | palette, noise-depth, ground, shadow |
 | `agents/camera-agent.md` | DPR scaling, pan, zoom, hover (`scripts/iso-camera-controller.js`) | noise-depth (optional) |
 | `scripts/iso-time-cycle.js` | 24-hour continuous time-of-day cycle (`pagi`, `siang`, `sore`, `malam`) — color/clock only, **no dynamic shadow cycle** | palette |
 
@@ -30,6 +30,7 @@ This skill is an **orchestrator**. It dispatches small, independent agents, each
 7. **Bayangan statis 5 permukaan.** Semua bayangan menggunakan mode statis (matahari tepat di atas / midday) dari `scripts/iso-shadow-system.js` dengan `SHADOW_KEYS` untuk 5 permukaan: `grass` (`ground*`), `dry` (`dry*`), `soil` (`patch*`), `sand` (`sand*`), dan `water` (`water*`). Tanpa siklus bayangan dinamis.
 8. **Waktu saja (Pagi/Siang/Sore/Malam).** Gunakan `scripts/iso-atmosphere-filters.js` dan `scripts/iso-time-cycle.js` hanya untuk transisi warna dan jam waktu `pagi`, `siang`, `sore`, `malam` (tanpa musim, cuaca, purnama, palet kustom, atau animasi angin).
 9. **Standar UI & Inspektor 5 Tile.** Semua preview HTML menggunakan template `templates/iso-terrain-engine.html` (sudah terpasang inspektor 5 tile kiri, pengacakan noise deterministik `rng(seed)`, dan `fitCamera` `leftClear`) sesuai `references/ui-standard.md`.
+10. **Refleksi statis.** Render pantulan objek di layer terpisah memakai `scripts/iso-reflection.js`; batasi sektor dengan sudut terhadap pusat kolam, clip ke mask air, dan jaga pixel tetap crisp tanpa RAF khusus refleksi (`references/reflection.md`).
 
 ## Dispatch Plan
 
@@ -44,8 +45,9 @@ This skill is an **orchestrator**. It dispatches small, independent agents, each
 3. Insert `createIsoGeometry`, `buildTerrainBuffer`, tile catalog, and boundary helpers from `ground-agent`.
 4. Insert static midday shadows and `SHADOW_KEYS` from `shadow-agent` (`iso-shadow-system.js`).
 5. Insert `buildObjectLayer` / `renderObjectToSprite` and free placement from `object-agent`.
-6. Insert `createCameraController` from `camera-agent` and attach to the canvas.
-7. Wire time-of-day filter/clock (`iso-atmosphere-filters.js`, `iso-time-cycle.js`) and emit one self-contained HTML file.
+6. Build a water mask and render optional object reflections using `scripts/iso-reflection.js`, composited above water and below original objects.
+7. Insert `createCameraController` from `camera-agent` and attach to the canvas.
+8. Wire time-of-day filter/clock (`iso-atmosphere-filters.js`, `iso-time-cycle.js`) and emit one self-contained HTML file.
 
 ## Verification Checklist
 
@@ -54,6 +56,7 @@ This skill is an **orchestrator**. It dispatches small, independent agents, each
 - Each script in `scripts/` and `objects/` parses cleanly (`node --input-type=module --check`).
 - 5 tile types (`grass`, `dry`, `soil`, `sand`, `water`) render with organic boundaries.
 - Static midday shadows match all 5 surface keys via `SHADOW_KEYS`.
+- Reflections use a water mask and angular sector; original objects render above the reflection layer.
 - Only `pagi`, `siang`, `sore`, `malam` time controls exist (no season, weather, purnama, custom palette, wind animation, or dynamic shadow cycle).
 
 ## Reference Image → Procedural Object Workflow
