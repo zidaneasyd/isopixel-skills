@@ -1,0 +1,4041 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inspektor 5 Tile Isometrik — Saling Memengaruhi</title>
+  <style>
+    :root {
+      --ui-bg: rgba(22, 28, 24, 0.24);
+      --ui-line: rgba(255, 255, 255, 0.075);
+      --ui-text: #f5f8f1;
+      --ui-muted: rgba(245, 248, 241, 0.76);
+      --ui-accent: #d5e6c1;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #181c18; color: var(--ui-text);
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      user-select: none; -webkit-font-smoothing: antialiased;
+    }
+    canvas#terrain {
+      position: fixed; inset: 0; display: block;
+      width: 100vw; height: 100vh; cursor: grab;
+      image-rendering: pixelated; image-rendering: crisp-edges;
+      touch-action: none;
+    }
+    canvas#terrain.dragging { cursor: grabbing; }
+
+    /* Statistik tanpa panel, diletakkan tepat di atas menu bar. */
+    .hud-bottom-left {
+      position: fixed; z-index: 6;
+      left: 50%; bottom: 76px; transform: translateX(-50%);
+      display: grid;
+      grid-template-columns: 88px 112px 62px 62px 80px;
+      column-gap: 18px; align-items: center; justify-content: center;
+      width: max-content; max-width: calc(100vw - 24px);
+      padding: 0; margin: 0;
+      background: transparent; border: 0; border-radius: 0;
+      box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+      pointer-events: none;
+    }
+    .hud-bottom-left .stat {
+      display: flex; align-items: center; justify-content: center;
+      gap: 6px; width: 100%; min-width: 0; height: 22px;
+      padding: 0; margin: 0; white-space: nowrap;
+      color: var(--ui-muted); background: transparent;
+      border: 0; border-radius: 0; box-shadow: none;
+      font-size: 10px; line-height: 1;
+    }
+    .stat-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; color: #fff; opacity: .9; }
+    .stat-icon svg { display: block; width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.8; }
+    .hud-bottom-left .stat strong {
+      display: inline-block; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+      color: #fff; font-size: 10px; font-weight: 600;
+      font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+
+    /* Bottom bar dark glass transparan. */
+    .bar {
+      position: fixed; z-index: 7;
+      left: 50%; bottom: 18px; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 2px;
+      width: max-content; max-width: calc(100vw - 24px);
+      padding: 4px; overflow-x: auto; scrollbar-width: none;
+      border: 1px solid var(--ui-line); border-radius: 14px;
+      background: rgba(22, 28, 24, 0.24);
+      -webkit-backdrop-filter: blur(10px) saturate(1.1);
+      backdrop-filter: blur(10px) saturate(1.1);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.24);
+    }
+    .bar::-webkit-scrollbar { display: none; }
+    .bar-group { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+    .bar button {
+      appearance: none; -webkit-appearance: none;
+      display: grid; place-items: center;
+      width: 36px; height: 36px; flex: 0 0 36px;
+      padding: 0; border: 0; border-radius: 10px;
+      background: transparent; color: #fff;
+      cursor: pointer; box-shadow: none;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .bar button svg {
+      display: block; width: 18px; height: 18px;
+      fill: none; stroke: currentColor; stroke-width: 1.7;
+      stroke-linecap: round; stroke-linejoin: round;
+      pointer-events: none;
+    }
+    .bar button:hover,
+    .bar button:focus-visible,
+    .bar button.on,
+    .bar button.active {
+      background: rgba(255, 255, 255, 0.15);
+      color: #fff; border: 0; box-shadow: none;
+    }
+    .bar button:active { transform: none; }
+    .bar button:focus-visible { outline: 1px solid rgba(255, 255, 255, 0.28); outline-offset: 1px; }
+    .bar .sep {
+      display: block; width: 1px; height: 20px; flex: 0 0 1px;
+      margin: 0 4px; background: rgba(255, 255, 255, 0.12);
+    }
+    .bar .zoom-val {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 42px; height: 36px; padding: 0 3px;
+      color: #fff; font-size: 10px; font-weight: 600;
+      font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+
+    /* Panel pengaturan Waktu (dark glass senada bottom bar) */
+    .atmo-pop {
+      position: fixed; z-index: 8;
+      left: 50%; bottom: 108px; transform: translateX(-50%);
+      display: none; flex-direction: column; gap: 6px;
+      width: max-content; max-width: calc(100vw - 24px);
+      padding: 8px 10px;
+      border: 1px solid var(--ui-line); border-radius: 14px;
+      background: rgba(22, 28, 24, 0.42);
+      -webkit-backdrop-filter: blur(12px) saturate(1.15);
+      backdrop-filter: blur(12px) saturate(1.15);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.34);
+    }
+    .atmo-pop.open { display: flex; }
+    .atmo-row {
+      display: flex; align-items: center; gap: 4px;
+      overflow-x: auto; scrollbar-width: none;
+    }
+    .atmo-row::-webkit-scrollbar { display: none; }
+    .atmo-label {
+      width: 46px; flex: 0 0 46px;
+      color: rgba(245, 248, 241, 0.56);
+      font-size: 10px; font-weight: 600; letter-spacing: 0.02em;
+    }
+    .atmo-pop button {
+      appearance: none; -webkit-appearance: none;
+      display: inline-flex; align-items: center; gap: 5px;
+      height: 28px; padding: 0 9px; flex: 0 0 auto;
+      border: 0; border-radius: 8px;
+      background: transparent; color: var(--ui-muted);
+      font-family: inherit; font-size: 11px; font-weight: 500;
+      cursor: pointer; white-space: nowrap;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .atmo-pop button svg {
+      display: block; width: 13px; height: 13px;
+      fill: none; stroke: currentColor; stroke-width: 1.8;
+      stroke-linecap: round; stroke-linejoin: round;
+      pointer-events: none;
+    }
+    .atmo-pop button:hover,
+    .atmo-pop button:focus-visible,
+    .atmo-pop button.active {
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+    }
+
+    @media (max-width: 640px) {
+      .atmo-pop { bottom: 86px; }
+      .bar { bottom: 9px; max-width: calc(100vw - 16px); }
+      .bar button { width: 34px; height: 34px; flex-basis: 34px; }
+      .bar .zoom-val { min-width: 34px; height: 34px; font-size: 9px; }
+      .hud-bottom-left {
+        bottom: 58px; column-gap: 8px;
+        grid-template-columns: 64px 84px 46px 46px 62px;
+        max-width: calc(100vw - 16px);
+      }
+      .hud-bottom-left .stat { gap: 4px; font-size: 9px; }
+      .hud-bottom-left .stat strong { font-size: 9px; }
+      .stat-icon svg { width: 12px; height: 12px; }
+    }
+    @media (max-width: 380px) {
+      .hud-bottom-left {
+        column-gap: 5px;
+        grid-template-columns: 58px 76px 42px 42px 56px;
+        max-width: calc(100vw - 12px);
+      }
+      .hud-bottom-left .stat { gap: 3px; }
+      .stat-icon svg { width: 11px; height: 11px; }
+    }
+
+    .inspector-left {
+      position: fixed;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 222px;
+      padding: 12px 13px 11px;
+      border-radius: 12px;
+      background: rgba(18, 24, 22, 0.30);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      backdrop-filter: blur(10px) saturate(1.1);
+      -webkit-backdrop-filter: blur(10px) saturate(1.1);
+      color: rgba(244, 246, 242, 0.92);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      z-index: 20;
+      user-select: none;
+    }
+    .insp-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      font-size: 10px;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: rgba(235, 240, 232, 0.72);
+    }
+    .insp-stack {
+      display: flex;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.08);
+      margin-bottom: 11px;
+    }
+    .insp-seg { height: 100%; transition: width 80ms linear; }
+    .insp-row { margin-bottom: 8px; }
+    .insp-row.sep-top {
+      margin-top: 9px;
+      padding-top: 9px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .insp-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      margin-bottom: 4px;
+      color: rgba(240, 244, 238, 0.88);
+    }
+    .insp-name { display: inline-flex; align-items: center; gap: 6px; }
+    .insp-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.28); flex-shrink: 0;
+    }
+    .insp-val { font-size: 10.5px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+    .insp-slider {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 4px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16); outline: none; cursor: pointer;
+    }
+    .insp-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 12px; height: 12px; border-radius: 50%;
+      background: var(--thumb-col, #e6f0df);
+      border: 1px solid rgba(0, 0, 0, 0.42); cursor: pointer;
+      transition: transform 120ms ease;
+    }
+    .insp-slider::-webkit-slider-thumb:hover { transform: scale(1.18); }
+    .insp-slider::-moz-range-thumb {
+      width: 12px; height: 12px; border-radius: 50%;
+      background: var(--thumb-col, #e6f0df);
+      border: 1px solid rgba(0, 0, 0, 0.42); cursor: pointer;
+    }
+    .insp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 9px; }
+    .insp-btn {
+      padding: 6px 6px; border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.08);
+      color: rgba(244, 246, 242, 0.9);
+      font-family: inherit; font-size: 9.5px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      transition: background-color 140ms ease; white-space: nowrap;
+    }
+    .insp-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+    .insp-btn svg { width: 11px; height: 11px; }
+    @media (max-width: 640px) {
+      .inspector-left { top: 10px; left: 8px; transform: none; width: 184px; padding: 9px 10px; }
+      .insp-row { margin-bottom: 6px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="terrain"></canvas>
+  <aside aria-label="Inspektor 5 jenis tile" class="inspector-left" id="tileInspector">
+    <div class="insp-head">
+      <span>Inspektor Tile</span>
+      <span id="inspSeedLabel">#2026</span>
+    </div>
+    <div class="insp-stack" aria-hidden="true">
+      <div class="insp-seg" id="segGrass"></div>
+      <div class="insp-seg" id="segDry"></div>
+      <div class="insp-seg" id="segSoil"></div>
+      <div class="insp-seg" id="segSand"></div>
+      <div class="insp-seg" id="segWater"></div>
+    </div>
+
+    <div class="insp-row">
+      <div class="insp-label">
+        <span class="insp-name"><span class="insp-dot" id="dotGrass"></span>Grass</span>
+        <span class="insp-val" id="valGrass">30%</span>
+      </div>
+      <input class="insp-slider" id="slGrass" data-tile="grass" type="range" min="0" max="100" step="1" value="30" />
+    </div>
+    <div class="insp-row">
+      <div class="insp-label">
+        <span class="insp-name"><span class="insp-dot" id="dotDry"></span>Dry Grass</span>
+        <span class="insp-val" id="valDry">15%</span>
+      </div>
+      <input class="insp-slider" id="slDry" data-tile="dry" type="range" min="0" max="100" step="1" value="15" />
+    </div>
+    <div class="insp-row">
+      <div class="insp-label">
+        <span class="insp-name"><span class="insp-dot" id="dotSoil"></span>Soil</span>
+        <span class="insp-val" id="valSoil">15%</span>
+      </div>
+      <input class="insp-slider" id="slSoil" data-tile="soil" type="range" min="0" max="100" step="1" value="15" />
+    </div>
+    <div class="insp-row">
+      <div class="insp-label">
+        <span class="insp-name"><span class="insp-dot" id="dotSand"></span>Sand</span>
+        <span class="insp-val" id="valSand">20%</span>
+      </div>
+      <input class="insp-slider" id="slSand" data-tile="sand" type="range" min="0" max="100" step="1" value="20" />
+    </div>
+    <div class="insp-row">
+      <div class="insp-label">
+        <span class="insp-name"><span class="insp-dot" id="dotWater"></span>Water</span>
+        <span class="insp-val" id="valWater">20%</span>
+      </div>
+      <input class="insp-slider" id="slWater" data-tile="water" type="range" min="0" max="100" step="1" value="20" />
+    </div>
+
+    <div class="insp-row sep-top">
+      <div class="insp-label">
+        <span>Jitter</span>
+        <span class="insp-val" id="jitterVal">0.12</span>
+      </div>
+      <input class="insp-slider" id="soilJitterSlider" type="range" min="0" max="0.50" step="0.01" value="0.12" />
+    </div>
+    <div class="insp-actions">
+      <button class="insp-btn" id="btnNoiseSeed" type="button" title="Acak bentuk noise">
+        <i data-lucide="shuffle"></i><span>Acak</span>
+      </button>
+      <button class="insp-btn" id="btnEqualize" type="button" title="Bagi rata 20% tiap tile">
+        <i data-lucide="equal"></i><span>Rata 20%</span>
+      </button>
+    </div>
+  </aside>
+
+
+  <div aria-label="Statistik dunia" class="hud-bottom-left">
+    <div class="stat"><span class="stat-icon"><i data-lucide="map-pin"></i></span><strong id="statTile">—</strong></div>
+    <div class="stat"><span class="stat-icon"><i data-lucide="layers"></i></span><strong id="statSurface">—</strong></div>
+    <div class="stat"><span class="stat-icon"><i data-lucide="trees"></i></span><strong id="statObjCount">0</strong></div>
+    <div class="stat"><span class="stat-icon"><i data-lucide="sprout"></i></span><strong id="statGrassCount">0</strong></div>
+    <div class="stat"><span class="stat-icon"><i data-lucide="hash"></i></span><strong id="statSeed">2026</strong></div>
+  </div>
+
+  <nav aria-label="Kontrol dunia" class="bar" role="toolbar">
+    <div aria-label="Waktu" class="bar-group">
+      <button aria-label="Pagi" class="btn icon-btn icon-only" data-time="pagi" id="timePagi" title="Pagi"><i data-lucide="sunrise"></i></button>
+      <button aria-label="Siang" class="btn active icon-btn icon-only" data-time="siang" id="timeSiang" title="Siang"><i data-lucide="sun"></i></button>
+      <button aria-label="Sore" class="btn icon-btn icon-only" data-time="sore" id="timeSore" title="Sore"><i data-lucide="sunset"></i></button>
+      <button aria-label="Malam" class="btn icon-btn icon-only" data-time="malam" id="timeMalam" title="Malam"><i data-lucide="moon"></i></button>
+      <button aria-label="Pengaturan waktu" class="btn icon-btn icon-only" id="btnAtmo" title="Waktu: Siang"><i data-lucide="sliders-horizontal"></i></button>
+    </div>
+    <span class="sep"></span>
+    <div aria-label="Layer" class="bar-group">
+      <button aria-label="Toggle ground" class="btn btn-pill on icon-btn icon-only" id="toggleTerrain" title="Ground"><i data-lucide="mountain"></i></button>
+      <button aria-label="Toggle objects" class="btn btn-pill on icon-btn icon-only" id="toggleObjects" title="Objek"><i data-lucide="trees"></i></button>
+      <button aria-label="Toggle grass" class="btn btn-pill icon-btn icon-only" id="toggleGrass" title="Rumput"><i data-lucide="sprout"></i></button>
+      <button aria-label="Toggle shadows" class="btn btn-pill on icon-btn icon-only" id="toggleShadows" title="Bayangan"><i data-lucide="sun-dim"></i></button>
+      <button aria-label="Toggle tile grid" class="btn btn-pill icon-btn icon-only" id="toggleGrid" title="Grid Tile"><i data-lucide="grid-3x3"></i></button>
+      <button aria-label="Random seed" class="btn btn-pill icon-btn icon-only" id="btnRandomSeed" title="Acak seed"><i data-lucide="shuffle"></i></button>
+    </div>
+    <span class="sep"></span>
+    <div aria-label="Kamera" class="bar-group">
+      <button aria-label="Zoom out" class="btn icon-btn icon-only" id="btnZoomOut" title="Zoom out"><i data-lucide="minus"></i></button>
+      <span class="zoom-val" id="zoomVal">100%</span>
+      <button aria-label="Zoom in" class="btn icon-btn icon-only" id="btnZoomIn" title="Zoom in"><i data-lucide="plus"></i></button>
+      <button aria-label="Reset camera" class="btn icon-btn icon-only" id="btnReset" title="Reset kamera"><i data-lucide="rotate-ccw"></i></button>
+    </div>
+  </nav>
+
+  <div aria-label="Pengaturan waktu" class="atmo-pop" id="popAtmo" role="menu">
+    <div class="atmo-row">
+      <span class="atmo-label">Waktu</span>
+      <button data-time="pagi" role="menuitem"><i data-lucide="sunrise"></i><span>Pagi</span></button>
+      <button class="active" data-time="siang" role="menuitem"><i data-lucide="sun"></i><span>Siang</span></button>
+      <button data-time="sore" role="menuitem"><i data-lucide="sunset"></i><span>Sore</span></button>
+      <button data-time="malam" role="menuitem"><i data-lucide="moon"></i><span>Malam</span></button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    // =========================================================
+    // 1. NATIVE COLOR THEME (base colors for Pagi/Siang/Sore/Malam)
+    // =========================================================
+    const THEME = {
+    "background": "#181c18",
+    "ground": {
+      "light": [
+        146,
+        174,
+        108
+      ],
+      "mid": [
+        122,
+        152,
+        92
+      ],
+      "olive": [
+        98,
+        128,
+        78
+      ],
+      "shade": [
+        78,
+        104,
+        65
+      ]
+    },
+    "patch": {
+      "light": [
+        152,
+        122,
+        89
+      ],
+      "mid": [
+        128,
+        100,
+        72
+      ],
+      "dark": [
+        104,
+        80,
+        56
+      ],
+      "deep": [
+        84,
+        64,
+        45
+      ],
+      "rim": [
+        70,
+        52,
+        37
+      ]
+    },
+    "sideLeft": {
+      "light": [
+        134,
+        106,
+        78
+      ],
+      "dark": [
+        112,
+        87,
+        63
+      ],
+      "rim": [
+        86,
+        66,
+        48
+      ]
+    },
+    "sideRight": {
+      "light": [
+        104,
+        81,
+        60
+      ],
+      "dark": [
+        84,
+        65,
+        48
+      ],
+      "rim": [
+        64,
+        49,
+        36
+      ]
+    },
+    "bush": {
+      "highlight": [
+        158,
+        184,
+        102
+      ],
+      "mid": [
+        104,
+        136,
+        72
+      ],
+      "deep": [
+        66,
+        92,
+        52
+      ],
+      "shadow": [
+        44,
+        64,
+        36
+      ]
+    },
+    "decor": {
+      "flowerPetal": [
+        248,
+        243,
+        214
+      ],
+      "flowerCore": [
+        236,
+        198,
+        86
+      ],
+      "berryLight": [
+        228,
+        84,
+        82
+      ],
+      "berryMid": [
+        194,
+        52,
+        58
+      ],
+      "berryDark": [
+        132,
+        30,
+        38
+      ]
+    },
+    "rock": {
+      "topLight": [
+        182,
+        186,
+        178
+      ],
+      "highlight": [
+        154,
+        158,
+        151
+      ],
+      "mid": [
+        126,
+        130,
+        125
+      ],
+      "shade": [
+        96,
+        100,
+        96
+      ],
+      "crack": [
+        72,
+        76,
+        73
+      ],
+      "base": [
+        58,
+        62,
+        59
+      ]
+    },
+    "reed": {
+      "tip": [
+        214,
+        204,
+        154
+      ],
+      "mid": [
+        168,
+        174,
+        118
+      ],
+      "base": [
+        116,
+        134,
+        84
+      ]
+    },
+    "reedPlume": {
+      "hi": [240, 228, 225],
+      "mid": [217, 195, 188],
+      "core": [140, 98, 88],
+      "headHi": [213, 206, 177],
+      "headMid": [190, 183, 149],
+      "headDark": [148, 143, 115]
+    },
+    "shadow": {
+      "groundOuter": [
+        68,
+        92,
+        56
+      ],
+      "groundMid": [
+        54,
+        75,
+        45
+      ],
+      "groundCore": [
+        41,
+        58,
+        35
+      ],
+      "patchOuter": [
+        96,
+        74,
+        52
+      ],
+      "patchMid": [
+        78,
+        59,
+        41
+      ],
+      "patchCore": [
+        62,
+        46,
+        32
+      ],
+      "reedDark": [
+        36,
+        56,
+        34
+      ],
+      "reedDeep": [
+        48,
+        72,
+        44
+      ],
+      "dryOuter": [
+        176,
+        150,
+        84
+      ],
+      "dryMid": [
+        150,
+        126,
+        68
+      ],
+      "dryCore": [
+        122,
+        100,
+        54
+      ],
+      "sandOuter": [
+        176,
+        138,
+        66
+      ],
+      "sandMid": [
+        148,
+        112,
+        52
+      ],
+      "sandCore": [
+        118,
+        86,
+        40
+      ],
+      "waterOuter": [
+        48,
+        104,
+        128
+      ],
+      "waterMid": [
+        34,
+        78,
+        102
+      ],
+      "waterCore": [
+        22,
+        54,
+        74
+      ]
+    },
+    "dryGrass": {
+      "light": [
+        236,
+        218,
+        152
+      ],
+      "mid": [
+        216,
+        196,
+        128
+      ],
+      "olive": [
+        194,
+        174,
+        108
+      ],
+      "shade": [
+        170,
+        150,
+        92
+      ],
+      "straw": [
+        248,
+        236,
+        184
+      ]
+    },
+    "twig": {
+      "highlight": [
+        158,
+        124,
+        86
+      ],
+      "mid": [
+        116,
+        86,
+        58
+      ],
+      "bark": [
+        84,
+        60,
+        40
+      ],
+      "deep": [
+        58,
+        40,
+        26
+      ]
+    },
+    "teak": {
+      "H": [
+        194,
+        218,
+        92
+      ],
+      "B": [
+        158,
+        188,
+        66
+      ],
+      "M": [
+        126,
+        158,
+        54
+      ],
+      "D": [
+        96,
+        126,
+        44
+      ],
+      "S": [
+        70,
+        96,
+        34
+      ],
+      "T": [
+        50,
+        72,
+        26
+      ],
+      "U": [
+        34,
+        50,
+        18
+      ],
+      "k": [
+        166,
+        134,
+        96
+      ],
+      "b": [
+        130,
+        102,
+        70
+      ],
+      "d": [
+        94,
+        72,
+        48
+      ],
+      "e": [
+        60,
+        44,
+        28
+      ]
+    },
+    "palm": {
+      "H": [
+        194,
+        214,
+        78
+      ],
+      "B": [
+        138,
+        174,
+        52
+      ],
+      "M": [
+        92,
+        134,
+        38
+      ],
+      "D": [
+        56,
+        92,
+        26
+      ],
+      "S": [
+        30,
+        54,
+        18
+      ],
+      "k": [
+        170,
+        154,
+        128
+      ],
+      "b": [
+        130,
+        116,
+        94
+      ],
+      "d": [
+        90,
+        78,
+        62
+      ],
+      "e": [
+        54,
+        46,
+        36
+      ],
+      "w": [
+        158,
+        122,
+        68
+      ],
+      "f": [
+        116,
+        84,
+        44
+      ],
+      "z": [
+        74,
+        52,
+        26
+      ],
+      "y": [
+        184,
+        206,
+        62
+      ],
+      "n": [
+        122,
+        150,
+        36
+      ],
+      "c": [
+        74,
+        98,
+        24
+      ]
+    },
+    "water": {
+      "foam": [
+        198,
+        232,
+        238
+      ],
+      "shallow": [
+        118,
+        182,
+        198
+      ],
+      "light": [
+        86,
+        154,
+        174
+      ],
+      "mid": [
+        60,
+        124,
+        148
+      ],
+      "deep": [
+        42,
+        94,
+        120
+      ],
+      "abyss": [
+        28,
+        66,
+        90
+      ]
+    },
+    "waterSideLeft": {
+      "lip": [
+        142,
+        200,
+        212
+      ],
+      "light": [
+        62,
+        122,
+        146
+      ],
+      "mid": [
+        46,
+        96,
+        122
+      ],
+      "dark": [
+        32,
+        70,
+        94
+      ],
+      "rim": [
+        22,
+        48,
+        66
+      ]
+    },
+    "waterSideRight": {
+      "lip": [
+        114,
+        168,
+        182
+      ],
+      "light": [
+        46,
+        96,
+        120
+      ],
+      "mid": [
+        34,
+        74,
+        96
+      ],
+      "dark": [
+        24,
+        54,
+        74
+      ],
+      "rim": [
+        16,
+        36,
+        52
+      ]
+    },
+    "pickerelweed": {
+      "leafDark": [
+        52,
+        92,
+        44
+      ],
+      "leafMid": [
+        82,
+        128,
+        58
+      ],
+      "leafLight": [
+        126,
+        168,
+        78
+      ],
+      "stem": [
+        108,
+        148,
+        66
+      ],
+      "purpleDark": [
+        74,
+        52,
+        118
+      ],
+      "purpleMid": [
+        116,
+        88,
+        178
+      ],
+      "purpleLight": [
+        168,
+        142,
+        224
+      ],
+      "tip": [
+        92,
+        98,
+        112
+      ]
+    },
+    "cattail": {
+      "bladeDark": [
+        66,
+        108,
+        46
+      ],
+      "bladeMid": [
+        104,
+        152,
+        58
+      ],
+      "bladeLight": [
+        154,
+        194,
+        78
+      ],
+      "headDark": [
+        72,
+        30,
+        22
+      ],
+      "headMid": [
+        126,
+        48,
+        30
+      ],
+      "headLight": [
+        164,
+        72,
+        42
+      ],
+      "tip": [
+        168,
+        142,
+        96
+      ]
+    },
+    "sand": {
+      "glint": [
+        252,
+        238,
+        178
+      ],
+      "light": [
+        242,
+        214,
+        134
+      ],
+      "gold": [
+        226,
+        190,
+        102
+      ],
+      "mid": [
+        206,
+        168,
+        84
+      ],
+      "warm": [
+        184,
+        144,
+        68
+      ],
+      "shade": [
+        158,
+        120,
+        56
+      ]
+    },
+    "sandSideLeft": {
+      "lip": [
+        246,
+        224,
+        152
+      ],
+      "light": [
+        212,
+        174,
+        92
+      ],
+      "dark": [
+        178,
+        140,
+        68
+      ],
+      "rim": [
+        134,
+        102,
+        48
+      ]
+    },
+    "sandSideRight": {
+      "lip": [
+        218,
+        186,
+        108
+      ],
+      "light": [
+        176,
+        138,
+        68
+      ],
+      "dark": [
+        144,
+        110,
+        52
+      ],
+      "rim": [
+        106,
+        78,
+        36
+      ]
+    },
+    "cactus": {
+      "highlight": [
+        216,
+        210,
+        98
+      ],
+      "light": [
+        174,
+        178,
+        76
+      ],
+      "mid": [
+        132,
+        142,
+        58
+      ],
+      "groove": [
+        88,
+        100,
+        38
+      ],
+      "deep": [
+        56,
+        68,
+        26
+      ],
+      "spine": [
+        248,
+        240,
+        194
+      ],
+      "crown": [
+        248,
+        212,
+        88
+      ],
+      "bloom": [
+        236,
+        152,
+        108
+      ]
+    },
+    "vine": {
+      "leafDark": [
+        68,
+        96,
+        52
+      ],
+      "leafMid": [
+        104,
+        138,
+        72
+      ],
+      "leafLight": [
+        144,
+        174,
+        98
+      ],
+      "stem": [
+        122,
+        112,
+        74
+      ],
+      "yellowL": [
+        252,
+        232,
+        86
+      ],
+      "yellowD": [
+        218,
+        174,
+        42
+      ],
+      "purpleL": [
+        218,
+        178,
+        240
+      ],
+      "purpleM": [
+        176,
+        124,
+        212
+      ],
+      "whiteL": [
+        252,
+        250,
+        238
+      ],
+      "whiteCore": [
+        246,
+        216,
+        86
+      ]
+    },
+    "desertTree": {
+      "H": [
+        224,
+        196,
+        102
+      ],
+      "B": [
+        194,
+        168,
+        82
+      ],
+      "M": [
+        158,
+        140,
+        64
+      ],
+      "D": [
+        122,
+        110,
+        48
+      ],
+      "S": [
+        90,
+        82,
+        36
+      ],
+      "T": [
+        64,
+        58,
+        26
+      ],
+      "U": [
+        44,
+        40,
+        18
+      ],
+      "k": [
+        148,
+        118,
+        70
+      ],
+      "b": [
+        112,
+        86,
+        50
+      ],
+      "d": [
+        78,
+        58,
+        34
+      ],
+      "e": [
+        50,
+        38,
+        22
+      ]
+    },
+    "dryBush": {
+      "twigDark": [
+        74,
+        54,
+        30
+      ],
+      "twigMid": [
+        114,
+        86,
+        46
+      ],
+      "strawDark": [
+        138,
+        108,
+        48
+      ],
+      "strawMid": [
+        178,
+        142,
+        64
+      ],
+      "strawLight": [
+        214,
+        178,
+        86
+      ],
+      "strawTip": [
+        238,
+        212,
+        128
+      ]
+    }
+  };
+
+
+    // =========================================================
+    // 2. NOISE, BAYER DITHER & ISO DEPTH HELPERS
+    // =========================================================
+    /**
+ * noise-and-dither.js
+ * Utilitas noise deterministik, dithering Bayer 4x4, dan sampling tile isometrik.
+ * Dipakai bersama oleh ground builder dan object factory agar hasil konsisten.
+ */
+
+const BAYER_4X4 = [
+  [ 0,  8,  2, 10],
+  [12,  4, 14,  6],
+  [ 3, 11,  1,  9],
+  [15,  7, 13,  5]
+];
+
+/**
+ * Mengembalikan nilai threshold Bayer ter-normalisasi pada rentang (0..1).
+ */
+function getBayerThreshold(x, y) {
+  return (BAYER_4X4[y & 3][x & 3] + 0.5) / 16;
+}
+
+/**
+ * Hash integer 2D deterministik (0..1).
+ * Gunakan offset bilangan prima besar saat memanggil ulang untuk fitur berbeda.
+ */
+function hash2D(x, y) {
+  let n = Math.imul(Math.floor(x), 374761393) + Math.imul(Math.floor(y), 668265263);
+  n = (n ^ (n >>> 13)) >>> 0;
+  n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
+
+/**
+ * Value noise bilinear dengan interpolasi cubic smoothstep.
+ */
+function smoothNoise(x, y, scale) {
+  const fx = x / scale;
+  const fy = y / scale;
+  const x0 = Math.floor(fx);
+  const y0 = Math.floor(fy);
+  const tx = fx - x0;
+  const ty = fy - y0;
+  const ux = tx * tx * (3 - 2 * tx);
+  const uy = ty * ty * (3 - 2 * ty);
+
+  const a = hash2D(x0, y0);
+  const b = hash2D(x0 + 1, y0);
+  const c = hash2D(x0, y0 + 1);
+  const d = hash2D(x0 + 1, y0 + 1);
+
+  const top = a + (b - a) * ux;
+  const bot = c + (d - c) * ux;
+  return top + (bot - top) * uy;
+}
+
+/**
+ * Fractional Brownian Motion (fBm) multi-oktaf untuk pola organik & domain warping.
+ */
+function fbmNoise(x, y, baseScale, octaves = 3, seedX = 0, seedY = 0) {
+  let sum = 0;
+  let amp = 0.5;
+  let norm = 0;
+  let scale = baseScale;
+
+  for (let o = 0; o < octaves; o++) {
+    sum += smoothNoise(x + seedX + o * 173, y + seedY + o * 251, scale) * amp;
+    norm += amp;
+    amp *= 0.5;
+    scale = Math.max(2, scale * 0.5);
+  }
+  return sum / norm;
+}
+
+/**
+ * Konversi array [r, g, b] menjadi string CSS rgb().
+ */
+function toRgb(rgb) {
+  return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+}
+
+/**
+ * Sampling titik lokal di dalam satu petak isometrik (tx, ty).
+ * margin menjaga agar objek tidak menempel terlalu dekat ke tepi diamond tile.
+ */
+function samplePointInTile(geom, tx, ty, r1, r2, margin = 0.24) {
+  const u = margin + r1 * (1 - 2 * margin);
+  const v = margin + r2 * (1 - 2 * margin);
+  const localX = (u - v) * geom.halfTW;
+  const localY = (u + v) * geom.halfTH;
+  return {
+    x: Math.round(geom.cx + (tx - ty) * geom.halfTW + localX),
+    y: Math.round(geom.topY + (tx + ty) * geom.halfTH + localY),
+    u,
+    v
+  };
+}
+
+/**
+ * Menghitung depth isometrik untuk painter's algorithm (urut naik: belakang -> depan).
+ */
+function getIsoDepth(tx, ty, u, v) {
+  return tx + ty + (u + v) * 0.5;
+}
+
+    // =========================================================
+    // 3. GROUND LAYER BUILDER (terrainBuffer only)
+    // =========================================================
+    /**
+ * iso-ground-builder.js
+ * Pembentukan geometri belah ketupat isometrik, tekstur ground (rumput),
+ * patch sekunder organik (tanah + rim transition), dan sisi elevasi vertikal.
+ *
+ * CATATAN ARSITEKTUR:
+ * Buffer yang dihasilkan hanya berisi permukaan tanah dan dinding sisi.
+ * Tidak boleh ada objek/prop yang digambar langsung ke buffer ini.
+ */
+
+
+/**
+ * Menghitung seluruh konstanta geometri dari ukuran dunia, tile, dan grid.
+ */
+function createIsoGeometry({
+  worldW = 1280,
+  worldH = 640,
+  tileW = 128,
+  tileH = 64,
+  cols = 5,
+  rows = 5,
+  sideHeight = 8
+} = {}) {
+  const halfTW = tileW / 2;
+  const halfTH = tileH / 2;
+  const halfW = cols * halfTW;
+  const halfH = rows * halfTH;
+  const cx = Math.floor(worldW / 2);
+  const midY = Math.floor(worldH / 2);
+
+  return {
+    worldW,
+    worldH,
+    tileW,
+    tileH,
+    halfTW,
+    halfTH,
+    cols,
+    rows,
+    sideHeight,
+    halfW,
+    halfH,
+    cx,
+    midY,
+    topY: midY - halfH,
+    botY: midY + halfH,
+    leftX: cx - halfW,
+    rightX: cx + halfW
+  };
+}
+
+/**
+ * Cek apakah piksel (px, py) berada di dalam permukaan belah ketupat utama.
+ */
+function insideTopDiamond(geom, px, py) {
+  const dx = Math.abs(px + 0.5 - geom.cx) / geom.halfW;
+  const dy = Math.abs(py + 0.5 - geom.midY) / geom.halfH;
+  return dx + dy <= 1.0;
+}
+
+/**
+ * Konversi koordinat dunia -> indeks petak (tx, ty), atau null jika di luar grid.
+ */
+function screenToIsoTile(geom, px, py) {
+  const dx = px - geom.cx;
+  const dy = py - geom.topY;
+  const tx = Math.floor((dx / geom.halfTW + dy / geom.halfTH) / 2);
+  const ty = Math.floor((dy / geom.halfTH - dx / geom.halfTW) / 2);
+  if (tx < 0 || tx >= geom.cols || ty < 0 || ty >= geom.rows) return null;
+  return { tx, ty };
+}
+
+/**
+ * Konversi indeks petak (tx, ty) -> titik sudut paling atas dari diamond petak.
+ */
+function isoTileToScreenTop(geom, tx, ty) {
+  return {
+    x: geom.cx + (tx - ty) * geom.halfTW,
+    y: geom.topY + (tx + ty) * geom.halfTH
+  };
+}
+
+/**
+ * Menghitung field jarak organik untuk patch sekunder (mis. tanah cokelat).
+ * Nilai > 0 berarti di dalam patch; mendekati 0 berarti tepian/rim.
+ */
+function getPatchFieldValue(geom, px, py, patchCfg) {
+  if (!patchCfg || !insideTopDiamond(geom, px, py)) return -999;
+
+  const rx = px + 0.5 - patchCfg.centerX;
+  const ry = py + 0.5 - patchCfg.centerY;
+
+  // Shear isometrik agar bentuk oval patch mengikuti perspektif grid
+  const isoShearX = rx - ry * 0.48;
+  const isoShearY = ry + rx * 0.14;
+  const normDist = Math.hypot(isoShearX / patchCfg.radiusX, isoShearY / patchCfg.radiusY);
+
+  // Domain warping dua skala agar tepian organik tidak bulat kaku
+  const warpA = fbmNoise(px, py, 36, 3, patchCfg.seedA ?? 191, 313);
+  const warpB = fbmNoise(px, py, 15, 2, patchCfg.seedB ?? 577, 733);
+  const organicOffset = (warpA - 0.5) * 0.52 + (warpB - 0.5) * 0.22;
+
+  // Dorong mundur jika terlalu dekat dengan batas luar terrain
+  const edgeDx = Math.abs(px + 0.5 - geom.cx) / geom.halfW;
+  const edgeDy = Math.abs(py + 0.5 - geom.midY) / geom.halfH;
+  const outerMargin = 1.0 - (edgeDx + edgeDy);
+  const borderPush = outerMargin < 0.055 ? (0.055 - outerMargin) * 16 : 0;
+
+  return 1.0 - (normDist + organicOffset + borderPush);
+}
+
+/**
+ * Memilih warna piksel untuk permukaan ground utama (rumput / lumut / dll).
+ */
+function samplePrimaryGroundRgb(theme, x, y, bayer) {
+  const nLarge = smoothNoise(x, y, 48);
+  const nMed = smoothNoise(x + 100, y + 50, 20);
+  const nFine = hash2D(x, y);
+  const dithered = (nLarge * 0.60 + nMed * 0.27 + nFine * 0.13) + (bayer - 0.5) * 0.10;
+
+  if (dithered > 0.65) return theme.ground.light;
+  if (dithered > 0.45) return theme.ground.mid;
+  if (dithered > 0.28) return theme.ground.olive;
+  return theme.ground.shade;
+}
+
+/**
+ * Memilih warna piksel untuk patch sekunder (tanah).
+ */
+function samplePatchRgb(theme, fieldVal, x, y, bayer) {
+  if (fieldVal < 0.045) {
+    return hash2D(x * 7 + 3, y * 13 + 5) > 0.35 ? theme.patch.rim : theme.patch.deep;
+  }
+  const nMacro = fbmNoise(x, y, 28, 3, 71, 137);
+  const nMicro = hash2D(x + 419, y + 823);
+  const edgeDarken = fieldVal < 0.14 ? -0.10 : 0;
+  const tone = nMacro * 0.64 + nMicro * 0.22 + (bayer - 0.5) * 0.14 + edgeDarken;
+
+  if (tone > 0.65) return theme.patch.light;
+  if (tone > 0.46) return theme.patch.mid;
+  if (tone > 0.28) return theme.patch.dark;
+  return theme.patch.deep;
+}
+
+/**
+ * Merender offscreen canvas terrainBuffer (permukaan + patch + sisi elevasi).
+ * Mengembalikan elemen <canvas> yang siap dikomposit sebelum objectLayer.
+ */
+function buildTerrainBuffer(geom, theme, patches = [], tileMap = null) {
+  const buffer = document.createElement("canvas");
+  buffer.width = geom.worldW;
+  buffer.height = geom.worldH;
+  const bctx = buffer.getContext("2d");
+  bctx.imageSmoothingEnabled = false;
+
+  const img = bctx.createImageData(geom.worldW, geom.worldH);
+  const data = img.data;
+
+  const maxPatchVal = (x, y) => {
+    let best = -999;
+    for (let i = 0; i < patches.length; i++) {
+      const v = getPatchFieldValue(geom, x, y, patches[i]);
+      if (v > best) best = v;
+    }
+    return best;
+  };
+
+  for (let y = 0; y < geom.worldH; y++) {
+    for (let x = 0; x < geom.worldW; x++) {
+      const bayer = getBayerThreshold(x, y);
+      let rgb = null;
+
+      if (insideTopDiamond(geom, x, y) && tileMap) {
+        // Mode tile: soil / dry grass / grass dari peta tile + batas organik
+        const surf = surfaceAt(geom, x, y, tileMap, patches[0]);
+        if (surf === "soil") rgb = samplePatchRgb(theme, getPatchFieldValue(geom, x, y, patches[0]), x, y, bayer);
+        else if (surf === "dry") rgb = sampleDryGrassRgb(theme, x, y, bayer);
+        else rgb = samplePrimaryGroundRgb(theme, x, y, bayer);
+      } else if (insideTopDiamond(geom, x, y)) {
+        const fv = maxPatchVal(x, y);
+        rgb = fv > 0
+          ? samplePatchRgb(theme, fv, x, y, bayer)
+          : samplePrimaryGroundRgb(theme, x, y, bayer);
+      } else if (x >= geom.leftX && x < geom.cx) {
+        // Sisi kiri (lebih terang karena arah cahaya dari kiri atas)
+        const t = (x + 0.5 - geom.leftX) / geom.halfW;
+        const topEdgeY = Math.floor(geom.midY + t * geom.halfH);
+        const botEdgeY = topEdgeY + geom.sideHeight;
+        if (y >= topEdgeY && y < botEdgeY) {
+          if (y === botEdgeY - 1) {
+            rgb = theme.sideLeft.rim;
+          } else {
+            const vFactor = (y - topEdgeY) / geom.sideHeight;
+            const grain = hash2D(x + 300, y + 120) + (bayer - 0.5) * 0.18 - vFactor * 0.16;
+            rgb = grain > 0.50 ? theme.sideLeft.light : theme.sideLeft.dark;
+          }
+        }
+      } else if (x >= geom.cx && x < geom.rightX) {
+        // Sisi kanan (lebih gelap untuk kontras volume 3D)
+        const t = (x + 0.5 - geom.cx) / geom.halfW;
+        const topEdgeY = Math.floor(geom.botY - t * geom.halfH);
+        const botEdgeY = topEdgeY + geom.sideHeight;
+        if (y >= topEdgeY && y < botEdgeY) {
+          if (y === botEdgeY - 1) {
+            rgb = theme.sideRight.rim;
+          } else {
+            const vFactor = (y - topEdgeY) / geom.sideHeight;
+            const grain = hash2D(x + 600, y + 240) + (bayer - 0.5) * 0.18 - vFactor * 0.16;
+            rgb = grain > 0.52 ? theme.sideRight.light : theme.sideRight.dark;
+          }
+        }
+      }
+
+      if (rgb) {
+        const idx = (y * geom.worldW + x) * 4;
+        data[idx] = rgb[0];
+        data[idx + 1] = rgb[1];
+        data[idx + 2] = rgb[2];
+        data[idx + 3] = 255;
+      }
+    }
+  }
+
+  bctx.putImageData(img, 0, 0);
+
+  // Detail bintik transisi organik di sepanjang tepi setiap patch
+  patches.forEach((p) => {
+    for (let y = p.centerY - p.radiusY - 24; y <= p.centerY + p.radiusY + 24; y++) {
+      for (let x = p.centerX - p.radiusX - 32; x <= p.centerX + p.radiusX + 32; x++) {
+        const fv = getPatchFieldValue(geom, x, y, p);
+        if (fv > 0 && fv < 0.08) {
+          const r = hash2D(x * 23 + 11, y * 41 + 17);
+          if (r > 0.72) {
+            bctx.fillStyle = toRgb(theme.patch.rim);
+            bctx.fillRect(x, y, 1, 1);
+          } else if (r < 0.12) {
+            bctx.fillStyle = toRgb(theme.patch.light);
+            bctx.fillRect(x, y, 1, 1);
+          }
+        } else if (fv <= 0 && fv > -0.055 && insideTopDiamond(geom, x, y)) {
+          if (hash2D(x * 29 + 7, y * 47 + 19) > 0.78) {
+            bctx.fillStyle = toRgb(theme.patch.dark);
+            bctx.fillRect(x, y, 1, 1);
+          }
+        }
+      }
+    }
+  });
+
+  return buffer;
+}
+
+// =========================================================
+// TILE TYPES (v2): grass, dry grass, soil; batas organik, bukan kotak lurus
+// =========================================================
+
+/**
+ * Menggeser koordinat dengan noise halus sebelum menentukan tipe tile,
+ * sehingga batas antar tile tidak berupa garis lurus.
+ */
+function warpXY(px, py, amp = 14) {
+  const wx = px + (smoothNoise(px, py, 26) - 0.5) * amp;
+  const wy = py + (smoothNoise(px + 200, py + 90, 26) - 0.5) * amp;
+  return [wx, wy];
+}
+
+/**
+ * Tipe tile dasar ('g' = grass, 'd' = dry grass) dari peta tile.
+ * tileMap: array string, baris = ty, kolom = tx. Contoh: ["ggggg", "gggdd", ...]
+ */
+function baseTileAt(geom, px, py, tileMap) {
+  const [wx, wy] = warpXY(px, py);
+  const dx = wx + 0.5 - geom.cx;
+  const dy = wy + 0.5 - geom.topY;
+  const tx = Math.floor((dx / geom.halfTW + dy / geom.halfTH) / 2);
+  const ty = Math.floor((dy / geom.halfTH - dx / geom.halfTW) / 2);
+  if (tx < 0 || tx >= geom.cols || ty < 0 || ty >= geom.rows) return "g";
+  return tileMap[ty][tx];
+}
+
+/**
+ * Jenis permukaan final: 'soil' | 'dry' | 'grass' | null (di luar plane).
+ * Batas grass/dry grass diberi dithering berbintik (bukan garis tegas).
+ */
+function surfaceAt(geom, px, py, tileMap, soilCfg) {
+  if (!insideTopDiamond(geom, px, py)) return null;
+  if (getPatchFieldValue(geom, px, py, soilCfg) > 0) return "soil";
+  const base = baseTileAt(geom, px, py, tileMap);
+  const E = 3;
+  const neighbors = [
+    baseTileAt(geom, px - E, py, tileMap), baseTileAt(geom, px + E, py, tileMap),
+    baseTileAt(geom, px, py - E, tileMap), baseTileAt(geom, px, py + E, tileMap)
+  ];
+  const other = neighbors.find((n) => n !== base);
+  if (other && hash2D(px * 7 + 13, py * 11 + 5) > 0.55) {
+    return other === "d" ? "dry" : "grass";
+  }
+  return base === "d" ? "dry" : "grass";
+}
+
+/** Warna dry grass: noise + serat horizontal, palet theme.dryGrass (bukan turunan grass). */
+function sampleDryGrassRgb(theme, px, py, bayer) {
+  const n1 = smoothNoise(px + 311, py + 157, 22);
+  const n2 = hash2D(px * 3 + 17, py * 5 + 9);
+  const streak = smoothNoise(px * 0.35 + py * 0.9, py * 0.2, 9);
+  const v = n1 * 0.55 + streak * 0.25 + n2 * 0.20 + (bayer - 0.5) * 0.12;
+  if (v > 0.72) return theme.dryGrass.straw;
+  if (v > 0.55) return theme.dryGrass.light;
+  if (v > 0.40) return theme.dryGrass.mid;
+  if (v > 0.25) return theme.dryGrass.olive;
+  return theme.dryGrass.shade;
+}
+
+    // Override surfaceAt wrapper for multi-patch organic soil support
+    // =========================================================
+    // COUPLED 5-TILE CONTINUOUS NOISE & OFFICIAL BOUNDARIES
+    // =========================================================
+/**
+ * scripts/iso-tile-boundaries.js
+ * Aturan standar batas antar jenis tile isometrik pixel-art (grass, dry, soil, water, sand).
+ * Seluruh warna diturunkan langsung dari THEME tanpa warna hardcoded.
+ */
+
+/**
+ * Menggelapkan warna dasar dan sedikit mendinginkannya ke arah warna air
+ * untuk menciptakan efek basah (wet tint) tanpa mencampur warna tanah ke grass.
+ */
+function wetTintRgb(baseRgb, darken, waterRgb, waterMix) {
+  const r = Math.round((baseRgb[0] * (1 - waterMix) + waterRgb[0] * waterMix) * darken);
+  const g = Math.round((baseRgb[1] * (1 - waterMix) + waterRgb[1] * waterMix) * darken);
+  const b = Math.round((baseRgb[2] * (1 - waterMix) + waterRgb[2] * waterMix) * darken);
+  return [
+    Math.max(0, Math.min(255, r)),
+    Math.max(0, Math.min(255, g)),
+    Math.max(0, Math.min(255, b))
+  ];
+}
+
+/**
+ * Batas air:
+ * - Berbatasan dengan sand: 3 lapis riak buih/dangkal organik yang melengkung mengikuti tepi pasir.
+ * - Berbatasan dengan grass/soil: pita dangkal tipis dengan bintik buih halus.
+ */
+function sampleCalmWaterBoundary(theme, x, y, bayer, f) {
+  const w = theme.water;
+  const waterField = f.waterF;
+  const sandDist = -f.sandF;
+  const nearSand = sandDist >= 0 && sandDist < 0.22;
+  const n = fbmNoise(x, y * 1.25, 58, 3, 19, 83);
+  const rippleWarp = (fbmNoise(x * 0.9, y * 1.45, 22, 2, 311, 617) - 0.5) * 0.022;
+  const speck = hash2D(x * 13 + 7, y * 17 + 11);
+  const edgeNoise = hash2D(x * 19 + 5, y * 23 + 11);
+
+  if (nearSand) {
+    const d = Math.min(waterField, sandDist) + rippleWarp;
+    if (d < 0.018) return edgeNoise > 0.36 ? w.foam : w.shallow;
+    if (Math.abs(d - 0.052) < 0.009) {
+      if (edgeNoise > 0.34 && n > 0.28) return w.foam;
+      return w.shallow;
+    }
+    if (Math.abs(d - 0.098) < 0.009) {
+      if (edgeNoise > 0.62 && n > 0.38) return w.foam;
+      return w.shallow;
+    }
+    if (Math.abs(d - 0.148) < 0.008 && edgeNoise > 0.45 && n > 0.42) return w.light;
+    if (d < 0.072) return (bayer > 0.42 || n > 0.45) ? w.shallow : w.light;
+    if (d < 0.125 && (n + (bayer - 0.5) * 0.18 > 0.46)) return w.shallow;
+  } else {
+    const d = waterField + rippleWarp * 0.65;
+    if (d < 0.022) return edgeNoise > 0.56 ? w.foam : w.shallow;
+    if (d < 0.052 && (bayer > 0.35 || n > 0.44)) return w.shallow;
+    if (d < 0.095 && n + (bayer - 0.5) * 0.16 > 0.50) return w.light;
+  }
+
+  if (speck > 0.986 && n > 0.46) return w.foam;
+  const v = n * 0.72 + (bayer - 0.5) * 0.16;
+  if (v > 0.68) return w.shallow;
+  if (v > 0.52) return w.light;
+  if (v > 0.34) return w.mid;
+  if (v > 0.18) return w.deep;
+  return w.abyss;
+}
+
+/**
+ * Mengembalikan warna piksel batas untuk tile sand, soil, dry, atau grass.
+ */
+function sampleBoundaryAwareRgb(theme, x, y, bayer, f, samplers) {
+  const { sampleSandRgb, sampleSoilRgb, sampleDryRgb, sampleGrassRgb } = samplers;
+  let k = "grass";
+  if (f.sandF > 0) k = "sand";
+  else if (f.waterF > 0) k = "water";
+  else if (f.soilF > 0) k = "soil";
+  else if (f.dryF > 0) k = "dry";
+
+  if (k === "water") return sampleCalmWaterBoundary(theme, x, y, bayer, f);
+
+  if (k === "sand") {
+    const swashWarp = (fbmNoise(x * 0.9, y * 1.45, 22, 2, 311, 617) - 0.5) * 0.014;
+    const wf = f.waterF + swashWarp;
+    if (wf > -0.012 && f.sandF < 0.06) {
+      const wetSandDeep = wetTintRgb(theme.sand.shade, 0.84, theme.water.deep, 0.08);
+      return hash2D(x * 11 + 3, y * 17 + 5) > 0.32 ? wetSandDeep : theme.sand.shade;
+    }
+    if (wf > -0.032 && f.sandF < 0.07) {
+      return (bayer > 0.42 || hash2D(x * 13 + 7, y * 19 + 3) > 0.45) ? theme.sand.shade : theme.sand.warm;
+    }
+    if (f.sandF < 0.032) {
+      const r = hash2D(x * 23 + 11, y * 41 + 17);
+      if (r > 0.68) return theme.sand.warm;
+      if (r < 0.22) return f.dryF > -0.08 ? theme.dryGrass.mid : f.soilF > -0.08 ? theme.patch.mid : theme.ground.olive;
+    }
+    return sampleSandRgb(x, y, bayer);
+  }
+
+  if (k === "soil") {
+    if (f.waterF > -0.028) {
+      const wetSoilDeep = wetTintRgb(theme.patch.rim, 0.68, theme.water.deep, 0.16);
+      return hash2D(x * 13 + 5, y * 19 + 9) > 0.32 ? wetSoilDeep : theme.patch.rim;
+    }
+    if (f.waterF > -0.068) {
+      const wetSoilMid = wetTintRgb(theme.patch.deep, 0.78, theme.water.deep, 0.10);
+      return (bayer > 0.36 || hash2D(x * 17 + 3, y * 23 + 7) > 0.45) ? wetSoilMid : theme.patch.deep;
+    }
+    if (f.soilF < 0.045) {
+      return hash2D(x * 7 + 3, y * 13 + 5) > 0.35 ? theme.patch.rim : theme.patch.deep;
+    }
+    const rgb = sampleSoilRgb(x, y, bayer);
+    if (f.soilF < 0.14 && bayer > 0.55) return theme.patch.dark;
+    return rgb;
+  }
+
+  if (k === "dry") {
+    if (f.dryF < 0.042 && hash2D(x * 29 + 7, y * 37 + 13) > 0.56) return theme.ground.olive;
+    return sampleDryRgb(x, y, bayer);
+  }
+
+  // Grass: selalu grass basah saat berbatasan dengan air (bukan warna tanah!)
+  if (f.waterF > -0.026) {
+    const wetGrassDeep = wetTintRgb(theme.ground.shade, 0.72, theme.water.deep, 0.18);
+    const wetGrassMid  = wetTintRgb(theme.ground.shade, 0.85, theme.water.deep, 0.10);
+    return hash2D(x * 17 + 3, y * 19 + 7) > 0.34 ? wetGrassDeep : wetGrassMid;
+  }
+  if (f.waterF > -0.064) {
+    const wetGrassMid = wetTintRgb(theme.ground.shade, 0.86, theme.water.deep, 0.10);
+    return (bayer > 0.40 || hash2D(x * 19 + 5, y * 23 + 11) > 0.48) ? wetGrassMid : theme.ground.shade;
+  }
+  if (f.soilF <= 0 && f.soilF > -0.055 && hash2D(x * 29 + 7, y * 47 + 19) > 0.78) return theme.patch.dark;
+  if (f.sandF <= 0 && f.sandF > -0.036 && hash2D(x * 23 + 13, y * 31 + 19) > 0.72) return theme.sand.warm;
+  return sampleGrassRgb(x, y, bayer);
+}
+
+/**
+ * tiles/sand.js
+ * Tile pasir kuning keemasan (sand) dengan undulasi bukit pasir lembut,
+ * butiran mikro, kilau kuarsa halus, dan bevel tepi emas.
+ */
+const TILE_META = { id: "sand", code: "s", label: "Sand", paletteKey: "sand", sideLeftKey: "sandSideLeft", sideRightKey: "sandSideRight", shadowKey: "sand" };
+function sampleSandRgb(geom, theme, x, y, bayer) {
+  const s = theme.sand;
+  const dx = Math.abs(x + 0.5 - geom.cx) / geom.halfW;
+  const dy = Math.abs(y + 0.5 - geom.midY) / geom.halfH;
+  const edgeDist = 1.0 - (dx + dy);
+
+  if (edgeDist < 0.010 && hash2D(x * 5 + 3, y * 7 + 11) > 0.30) return s.light;
+
+  const nMacro = fbmNoise(x, y * 1.35, 68, 3, 53, 127);
+  const nSubtleDrift = smoothNoise(x * 0.55 + y * 0.35, y * 0.85, 28);
+  const grain = hash2D(x * 3 + 19, y * 5 + 41);
+  const speck = hash2D(x * 13 + 7, y * 17 + 23);
+
+  if (speck > 0.965 && nMacro > 0.44) return s.glint;
+  if (speck < 0.045) return s.shade;
+
+  const v = nMacro * 0.52 + nSubtleDrift * 0.22 + grain * 0.16 + (bayer - 0.5) * 0.11;
+  if (v > 0.72) return s.light;
+  if (v > 0.54) return s.gold;
+  if (v > 0.38) return s.mid;
+  if (v > 0.24) return s.warm;
+  return s.shade;
+}
+
+    const TILE_KEYS = ["grass", "dry", "soil", "sand", "water"];
+    const TILE_CODE_MAP = { grass: 1, dry: 2, soil: 3, sand: 4, water: 5 };
+    const CODE_TILE_MAP = [null, "grass", "dry", "soil", "sand", "water"];
+
+    let multiFieldCache = null;
+    let multiSampleIdx = null;
+    let multiFieldSeed = null;
+    let multiFieldJitter = null;
+    let multiSurfaceCache = null;
+
+    function ensureFiveTileFields(geom, seed, jitter) {
+      if (multiFieldCache && multiFieldSeed === seed && multiFieldJitter === jitter) return;
+      multiFieldSeed = seed;
+      multiFieldJitter = jitter;
+
+      const W = geom.worldW, H = geom.worldH;
+      const totalPx = W * H;
+      const r = rng(seed);
+
+      const fields = {};
+      const seeds = {};
+      for (const k of TILE_KEYS) {
+        fields[k] = new Float32Array(totalPx);
+        fields[k].fill(-1);
+        seeds[k] = {
+          oxA: Math.floor(r() * 4000),
+          oyA: Math.floor(r() * 4000),
+          oxB: Math.floor(r() * 4000),
+          oyB: Math.floor(r() * 4000)
+        };
+      }
+
+      const insideIndices = [];
+      for (let y = geom.topY; y <= geom.botY; y++) {
+        if (y < 0 || y >= H) continue;
+        const dy = Math.abs(y + 0.5 - geom.midY) / geom.halfH;
+        const span = Math.ceil((1.0 - dy) * geom.halfW) + 1;
+        const xStart = Math.max(0, geom.cx - span);
+        const xEnd = Math.min(W - 1, geom.cx + span);
+        for (let x = xStart; x <= xEnd; x++) {
+          if (!insideTopDiamond(geom, x, y)) continue;
+          const idx = y * W + x;
+          insideIndices.push(idx);
+          for (const k of TILE_KEYS) {
+            const s = seeds[k];
+            const wx = x + (fbmNoise(x, y, 74, 2, s.oxB, s.oyB) - 0.5) * (20 + jitter * 24);
+            const wy = y + (fbmNoise(x + 91, y + 47, 74, 2, s.oyB, s.oxB) - 0.5) * (12 + jitter * 14);
+            const macro = fbmNoise(wx, wy * 1.42, 82, 3, s.oxA, s.oyA);
+            const lowJ = (smoothNoise(x + s.oxB, y * 1.3 + s.oyB, 14) - 0.5) * (jitter * 0.36)
+                       + (hash2D(x * 3 + s.oxA, y * 5 + s.oyA) - 0.5) * (jitter * 0.10);
+            fields[k][idx] = macro + lowJ;
+          }
+        }
+      }
+
+      for (const k of TILE_KEYS) {
+        const arr = fields[k];
+        let mn = Infinity, mx = -Infinity;
+        for (let i = 0; i < insideIndices.length; i++) {
+          const v = arr[insideIndices[i]];
+          if (v < mn) mn = v;
+          if (v > mx) mx = v;
+        }
+        const inv = 1 / Math.max(1e-5, mx - mn);
+        for (let i = 0; i < insideIndices.length; i++) {
+          const idx = insideIndices[i];
+          arr[idx] = (arr[idx] - mn) * inv;
+        }
+      }
+
+      const step = Math.max(1, Math.floor(insideIndices.length / 900));
+      multiSampleIdx = [];
+      for (let i = 0; i < insideIndices.length; i += step) multiSampleIdx.push(insideIndices[i]);
+      multiFieldCache = fields;
+    }
+
+    function calibrateBiases(weights) {
+      const biases = { grass: 0, dry: 0, soil: 0, sand: 0, water: 0 };
+      const active = TILE_KEYS.filter((k) => weights[k] > 0.001);
+      if (active.length <= 1) return biases;
+
+      const targets = {};
+      for (const k of active) targets[k] = weights[k] / 100;
+
+      const N = multiSampleIdx.length;
+      for (let iter = 0; iter < 16; iter++) {
+        const counts = { grass: 0, dry: 0, soil: 0, sand: 0, water: 0 };
+        for (let i = 0; i < N; i++) {
+          const idx = multiSampleIdx[i];
+          let bestK = active[0];
+          let bestV = -Infinity;
+          for (let a = 0; a < active.length; a++) {
+            const k = active[a];
+            const v = multiFieldCache[k][idx] + biases[k];
+            if (v > bestV) { bestV = v; bestK = k; }
+          }
+          counts[bestK]++;
+        }
+        const lr = 0.30 * Math.pow(0.89, iter);
+        for (let a = 0; a < active.length; a++) {
+          const k = active[a];
+          biases[k] += (targets[k] - counts[k] / N) * lr;
+        }
+      }
+      return biases;
+    }
+
+    function sampleSideWallRgb(theme, kind, side, x, y, topEdgeY, botEdgeY, bayer) {
+      const sidePal =
+        kind === "water" ? (side === "left" ? theme.waterSideLeft : theme.waterSideRight) :
+        kind === "sand"  ? (side === "left" ? theme.sandSideLeft  : theme.sandSideRight)  :
+                           (side === "left" ? theme.sideLeft      : theme.sideRight);
+      if (y === botEdgeY - 1) return sidePal.rim;
+      const vFactor = (y - topEdgeY) / Math.max(1, botEdgeY - topEdgeY);
+      const grain = hash2D(x + (side === "left" ? 300 : 600), y + (side === "left" ? 120 : 240)) + (bayer - 0.5) * 0.18 - vFactor * 0.16;
+      if (kind === "water") {
+        const wave = Math.sin(x * 0.08 + vFactor * 2.2) * 0.08;
+        if (vFactor < 0.22 && hash2D(x * 5, y * 3) > 0.52) return theme.water.shallow;
+        return (grain + wave) > 0.50 ? sidePal.light : sidePal.dark;
+      }
+      return grain > (side === "left" ? 0.50 : 0.52) ? sidePal.light : sidePal.dark;
+    }
+
+    function surfaceAtMulti(geom, px, py) {
+      if (!insideTopDiamond(geom, px, py) || !multiSurfaceCache) return null;
+      const ix = Math.round(px);
+      const iy = Math.round(py);
+      if (ix < 0 || ix >= geom.worldW || iy < 0 || iy >= geom.worldH) return null;
+      return CODE_TILE_MAP[multiSurfaceCache[iy * geom.worldW + ix]];
+    }
+
+    function buildTerrainBufferMulti(geom, theme) {
+      ensureFiveTileFields(geom, state.seed, state.soilJitter);
+      const weights = state.tileWeights;
+      const active = TILE_KEYS.filter((k) => weights[k] > 0);
+      const biases = calibrateBiases(weights);
+
+      const W = geom.worldW, H = geom.worldH;
+      const buffer = document.createElement("canvas");
+      buffer.width = W;
+      buffer.height = H;
+      const bctx = buffer.getContext("2d");
+      bctx.imageSmoothingEnabled = false;
+
+      if (!multiSurfaceCache || multiSurfaceCache.length !== W * H) {
+        multiSurfaceCache = new Uint8Array(W * H);
+      } else {
+        multiSurfaceCache.fill(0);
+      }
+
+      const img = bctx.createImageData(W, H);
+      const data = img.data;
+
+      const samplers = {
+        sampleSandRgb: (x, y, b) => sampleSandRgb(geom, theme, x, y, b),
+        sampleSoilRgb: (x, y, b) => samplePatchRgb(theme, 0.45, x, y, b),
+        sampleDryRgb: (x, y, b) => sampleDryGrassRgb(theme, x, y, b),
+        sampleGrassRgb: (x, y, b) => samplePrimaryGroundRgb(theme, x, y, b)
+      };
+
+      const singleTile = active.length === 1 ? active[0] : "grass";
+
+      for (let y = geom.topY; y <= geom.botY; y++) {
+        if (y < 0 || y >= H) continue;
+        const dy = Math.abs(y + 0.5 - geom.midY) / geom.halfH;
+        const span = Math.ceil((1.0 - dy) * geom.halfW) + 1;
+        const xStart = Math.max(0, geom.cx - span);
+        const xEnd = Math.min(W - 1, geom.cx + span);
+        for (let x = xStart; x <= xEnd; x++) {
+          if (!insideTopDiamond(geom, x, y)) continue;
+          const idx = y * W + x;
+          const bayer = getBayerThreshold(x, y);
+          let rgb;
+
+          if (active.length <= 1) {
+            multiSurfaceCache[idx] = TILE_CODE_MAP[singleTile];
+            if (singleTile === "sand") rgb = samplers.sampleSandRgb(x, y, bayer);
+            else if (singleTile === "soil") rgb = samplers.sampleSoilRgb(x, y, bayer);
+            else if (singleTile === "dry") rgb = samplers.sampleDryRgb(x, y, bayer);
+            else if (singleTile === "water") {
+              rgb = sampleCalmWaterBoundary(theme, x, y, bayer, { waterF: 0.5, sandF: -0.5, soilF: -0.5, dryF: -0.5 });
+            } else rgb = samplers.sampleGrassRgb(x, y, bayer);
+          } else {
+            const s = {
+              grass: weights.grass > 0 ? multiFieldCache.grass[idx] + biases.grass : -99,
+              dry:   weights.dry   > 0 ? multiFieldCache.dry[idx]   + biases.dry   : -99,
+              soil:  weights.soil  > 0 ? multiFieldCache.soil[idx]  + biases.soil  : -99,
+              sand:  weights.sand  > 0 ? multiFieldCache.sand[idx]  + biases.sand  : -99,
+              water: weights.water > 0 ? multiFieldCache.water[idx] + biases.water : -99
+            };
+            const f = {
+              sandF:  weights.sand  > 0 ? s.sand  - Math.max(s.grass, s.dry, s.soil, s.water) : -99,
+              waterF: weights.water > 0 ? s.water - Math.max(s.grass, s.dry, s.soil, s.sand)  : -99,
+              soilF:  weights.soil  > 0 ? s.soil  - Math.max(s.grass, s.dry, s.sand, s.water) : -99,
+              dryF:   weights.dry   > 0 ? s.dry   - Math.max(s.grass, s.soil, s.sand, s.water): -99
+            };
+            const kind =
+              f.sandF > 0 ? "sand" :
+              f.waterF > 0 ? "water" :
+              f.soilF > 0 ? "soil" :
+              f.dryF > 0 ? "dry" : "grass";
+            multiSurfaceCache[idx] = TILE_CODE_MAP[kind];
+            rgb = sampleBoundaryAwareRgb(theme, x, y, bayer, f, samplers);
+          }
+
+          const p = idx * 4;
+          data[p] = rgb[0]; data[p + 1] = rgb[1]; data[p + 2] = rgb[2]; data[p + 3] = 255;
+        }
+      }
+
+      for (let x = geom.leftX; x < geom.cx; x++) {
+        if (x < 0 || x >= W) continue;
+        const t = (x + 0.5 - geom.leftX) / geom.halfW;
+        const topEdgeY = Math.floor(geom.midY + t * geom.halfH);
+        const botEdgeY = topEdgeY + geom.sideHeight;
+        const sy = Math.max(geom.topY, Math.min(geom.botY - 1, topEdgeY - 2));
+        const kind = CODE_TILE_MAP[multiSurfaceCache[sy * W + x]] || "grass";
+        for (let y = topEdgeY; y < botEdgeY; y++) {
+          if (y < 0 || y >= H) continue;
+          const bayer = getBayerThreshold(x, y);
+          const rgb = sampleSideWallRgb(theme, kind, "left", x, y, topEdgeY, botEdgeY, bayer);
+          const p = (y * W + x) * 4;
+          data[p] = rgb[0]; data[p + 1] = rgb[1]; data[p + 2] = rgb[2]; data[p + 3] = 255;
+        }
+      }
+
+      for (let x = geom.cx; x < geom.rightX; x++) {
+        if (x < 0 || x >= W) continue;
+        const t = (x + 0.5 - geom.cx) / geom.halfW;
+        const topEdgeY = Math.floor(geom.botY - t * geom.halfH);
+        const botEdgeY = topEdgeY + geom.sideHeight;
+        const sy = Math.max(geom.topY, Math.min(geom.botY - 1, topEdgeY - 2));
+        const kind = CODE_TILE_MAP[multiSurfaceCache[sy * W + x]] || "grass";
+        for (let y = topEdgeY; y < botEdgeY; y++) {
+          if (y < 0 || y >= H) continue;
+          const bayer = getBayerThreshold(x, y);
+          const rgb = sampleSideWallRgb(theme, kind, "right", x, y, topEdgeY, botEdgeY, bayer);
+          const p = (y * W + x) * 4;
+          data[p] = rgb[0]; data[p + 1] = rgb[1]; data[p + 2] = rgb[2]; data[p + 3] = 255;
+        }
+      }
+
+      bctx.putImageData(img, 0, 0);
+      return buffer;
+    }
+
+    // =========================================================
+    // 4. OBJECT CATALOG (ALL 8 MODULES FROM objects/)
+    // =========================================================
+    // --- objects/bush.js ---
+/**
+ * objects/bush.js
+ * Semak 3-lobe dengan opsi dekorasi: "flowers" | "cherries" | null.
+ */
+
+function drawBush(ctx, geom, theme, bx, by, bushH, bushW, seed, decorType = null, shadowOpts = {}, drawShadow) {
+  const h = Math.min(48, Math.max(14, Math.round(bushH)));
+  const w = Math.max(18, Math.round(bushW));
+  const rx = Math.round(bx);
+  const ry = Math.round(by);
+
+  const lobes = [
+    { ox: 0, oy: 0, lw: w, lh: h },
+    { ox: -Math.round(w * 0.26), oy: -1, lw: Math.round(w * 0.68), lh: Math.round(h * 0.78) },
+    { ox: Math.round(w * 0.26), oy: -1, lw: Math.round(w * 0.68), lh: Math.round(h * 0.76) }
+  ];
+
+  drawBushMiddayShadow(ctx, geom, theme, rx, ry, w, h, lobes, seed, shadowOpts);
+
+  lobes.forEach((lobe, lIdx) => {
+    const lcx = rx + lobe.ox;
+    const lcy = ry + lobe.oy;
+    for (let dy = 0; dy < lobe.lh; dy++) {
+      const py = lcy - 1 - dy;
+      const progress = dy / Math.max(1, lobe.lh - 1);
+      const profile = Math.sin(Math.min(1, progress * 1.12) * Math.PI * 0.88 + 0.14);
+      const jitter = (hash2D(seed + lIdx * 97 + dy * 11, 211) - 0.5) * 4;
+      const rowHalfW = Math.max(2, Math.round((lobe.lw * 0.5) * profile + jitter));
+
+      for (let dx = -rowHalfW; dx <= rowHalfW; dx++) {
+        const px = lcx + dx;
+        const n = hash2D(seed + lIdx * 131 + px * 17, py * 31);
+        const litScore = progress * 0.65 + (-dx / Math.max(1, rowHalfW)) * 0.25 + (n - 0.5) * 0.36;
+
+        const rgb =
+          litScore > 0.67 ? theme.bush.highlight :
+          litScore > 0.35 ? theme.bush.mid :
+          (dy === 0 || litScore > 0.14) ? theme.bush.deep :
+          theme.bush.shadow;
+
+        ctx.fillStyle = toRgb(rgb);
+        ctx.fillRect(px, py, 1, 1);
+      }
+    }
+  });
+
+  if (decorType === "flowers") {
+    const count = 5 + Math.floor(hash2D(seed, 503) * 5);
+    for (let f = 0; f < count; f++) {
+      const fh = 0.22 + hash2D(seed + f * 19, 521) * 0.72;
+      const fy = Math.round(ry - 3 - fh * (h - 6));
+      const span = Math.max(3, Math.round(w * 0.42 * Math.sin(fh * Math.PI * 0.85 + 0.15)));
+      const fx = Math.round(rx + (hash2D(seed + f * 37, 541) * 2 - 1) * span);
+      ctx.fillStyle = toRgb(theme.decor.flowerPetal);
+      ctx.fillRect(fx - 1, fy - 1, 3, 3);
+      ctx.fillStyle = toRgb(theme.decor.flowerCore);
+      ctx.fillRect(fx, fy, 1, 1);
+    }
+  } else if (decorType === "cherries") {
+    const count = 4 + Math.floor(hash2D(seed, 601) * 5);
+    for (let c = 0; c < count; c++) {
+      const ch = 0.20 + hash2D(seed + c * 23, 619) * 0.70;
+      const cy = Math.round(ry - 3 - ch * (h - 6));
+      const span = Math.max(3, Math.round(w * 0.40 * Math.sin(ch * Math.PI * 0.85 + 0.15)));
+      const cxC = Math.round(rx + (hash2D(seed + c * 41, 643) * 2 - 1) * span);
+      ctx.fillStyle = toRgb(theme.decor.berryMid);
+      ctx.fillRect(cxC, cy, 2, 2);
+      ctx.fillStyle = toRgb(theme.decor.berryLight);
+      ctx.fillRect(cxC, cy, 1, 1);
+      ctx.fillStyle = toRgb(theme.decor.berryDark);
+      ctx.fillRect(cxC + 1, cy + 1, 1, 1);
+    }
+  }
+}
+
+// --- objects/rock.js ---
+/**
+ * objects/rock.js
+ * Batu berfaset asimetris dengan puncak terang dan garis retakan.
+ */
+
+function drawRock(ctx, geom, theme, bx, by, rockW, rockH, seed, shadowOpts = {}, drawShadow) {
+  const w = Math.max(12, Math.min(28, Math.round(rockW)));
+  const h = Math.max(9, Math.min(22, Math.round(rockH)));
+  const rx = Math.round(bx);
+  const ry = Math.round(by);
+
+  const ridgeX = Math.round((hash2D(seed, 701) - 0.5) * (w * 0.24));
+
+  drawRockMiddayShadow(ctx, geom, theme, rx, ry, w, h, ridgeX, seed, shadowOpts);
+  const crackX = Math.round((hash2D(seed, 709) - 0.5) * (w * 0.30));
+  const crackStart = Math.max(2, Math.floor(h * 0.24));
+  const crackEnd = Math.max(crackStart + 2, Math.floor(h * 0.72));
+
+  for (let dy = 0; dy < h; dy++) {
+    const py = ry - 1 - dy;
+    const progress = dy / Math.max(1, h - 1);
+    const arch = Math.pow(Math.cos(Math.min(1, progress * 0.95) * Math.PI * 0.46), 0.78);
+    const facetStep = Math.sin(progress * Math.PI * 2.2 + seed) * 1.1;
+    const rowHalfW = Math.max(2, Math.round((w * 0.5) * arch + facetStep));
+
+    for (let dx = -rowHalfW; dx <= rowHalfW; dx++) {
+      const px = rx + dx;
+      const xNorm = (dx - ridgeX * progress) / Math.max(1, rowHalfW);
+      const grain = hash2D(seed + px * 19, py * 37);
+      const isCrack =
+        dy >= crackStart &&
+        dy <= crackEnd &&
+        dx === crackX + Math.round((dy - crackStart) * 0.35);
+
+      let rgb;
+      if (dy === 0 || (dy === 1 && grain > 0.45)) rgb = theme.rock.base;
+      else if (isCrack) rgb = theme.rock.crack;
+      else if (progress > 0.76 && xNorm < 0.20) rgb = theme.rock.topLight;
+      else if (progress > 0.52 && xNorm < -0.05) rgb = grain > 0.18 ? theme.rock.highlight : theme.rock.mid;
+      else if (xNorm > 0.28 || progress < 0.28) rgb = grain > 0.22 ? theme.rock.shade : theme.rock.base;
+      else rgb = grain > 0.82 ? theme.rock.highlight : theme.rock.mid;
+
+      ctx.fillStyle = toRgb(rgb);
+      ctx.fillRect(px, py, 1, 1);
+    }
+  }
+}
+
+// --- objects/reed.js ---
+/**
+ * objects/reed.js
+ * Rumpun alang-alang 7 helai dengan bulir bunga menjulang (plumeChance),
+ * tunas samping pendek, varian kering, dan PRNG bulir terisolasi.
+ */
+function drawReed(ctx, geom, theme, bx, by, clumpH, seed, shadowOpts = {}, drawShadow) {
+  const rx = Math.round(bx);
+  const ry = Math.round(by);
+  const r = rng(seed);
+  const plumeChance = shadowOpts.plumeChance ?? 0.70;
+  const isDry = shadowOpts.isDry !== undefined ? Boolean(shadowOpts.isDry) : (r() > 0.76);
+
+  drawReedMiddayShadow(ctx, geom, theme, rx, ry, clumpH, seed, shadowOpts);
+
+  const ramp = isDry
+    ? [theme.dryGrass.shade, theme.dryGrass.olive, theme.dryGrass.mid, theme.dryGrass.light]
+    : [theme.reed.base, theme.reed.mid, theme.reed.tip, theme.dryGrass.straw];
+
+  const plumePal = theme.reedPlume || {
+    hi: theme.decor.flowerPetal,
+    mid: theme.reed.tip,
+    core: theme.twig.mid,
+    headHi: theme.reed.tip,
+    headMid: theme.reed.mid,
+    headDark: theme.patch.dark
+  };
+
+  const put = (x, y, col) => {
+    ctx.fillStyle = toRgb(col);
+    ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+  };
+
+  const offs = [-5, -3, -1, 0, 2, 4, 6];
+  const wind = (r() < 0.5 ? -1 : 1) * (0.7 + r() * 0.55);
+
+  for (let i = 0; i < 7; i++) {
+    const root = rx + offs[i] + Math.round((r() - 0.5) * 1.2);
+    const h = 16 + rInt(r, 11) + (offs[i] === 0 ? 1 : 0);
+    const out = offs[i] < 0 ? -1 : offs[i] > 0 ? 1 : 0;
+    const bendTotal = wind * h * 0.17 + out * (Math.abs(offs[i]) / 6) * h * 0.10 + (r() - 0.5) * h * 0.08;
+    let tipX = root, tipY = ry;
+
+    for (let k = 0; k < h; k++) {
+      const t = k / Math.max(1, h - 1);
+      const b = t > 0.48 ? Math.pow((t - 0.48) / 0.52, 1.3) * bendTotal : 0;
+      const x = root + Math.round(b);
+      const y = ry - k;
+      const tier = t < 0.34 ? 0 : t < 0.7 ? 1 : t < 0.92 ? 2 : 3;
+      put(x, y, ramp[tier]);
+      tipX = x;
+      tipY = y;
+    }
+
+    if (r() < 0.5) {
+      const sk = 2 + rInt(r, 3);
+      put(root + (out <= 0 ? -1 : 1), ry - sk, ramp[1]);
+    }
+
+    const origHead = r() < (offs[i] === 0 ? 0.8 : 0.2);
+    if (offs[i] === 0 || i === 2 || i === 4) {
+      const rp = rng((seed + 7919 + i * 131) >>> 0);
+      const showPlume = rp() < plumeChance && (offs[i] === 0 || rp() < 0.48);
+      if (showPlume) {
+        const stalkH = 3 + rInt(rp, 4);
+        const plumeH = 6 + rInt(rp, 5);
+        const leanS = wind > 0 ? 1 : -1;
+        let sx = tipX, sy = tipY;
+        for (let m = 1; m <= stalkH; m++) {
+          sy = tipY - m;
+          if (m === stalkH && rp() < 0.6) sx += leanS;
+          put(sx, sy, m <= 2 ? ramp[2] : plumePal.headDark);
+        }
+        for (let pIdx = 0; pIdx < plumeH; pIdx++) {
+          const pt = pIdx / Math.max(1, plumeH - 1);
+          const px = sx + Math.round(leanS * pt * 1.4);
+          const py = sy - pIdx;
+          const env = Math.sin(pt * Math.PI);
+          const isNode = pIdx % 2 === 1 && pt > 0.12 && pt < 0.88;
+          put(px, py, isNode ? plumePal.core : (pt > 0.72 ? plumePal.hi : plumePal.mid));
+          if (env > 0.25) {
+            const side = pIdx % 2 === 0 ? -1 : 1;
+            put(px + side, py, rp() < 0.55 ? plumePal.hi : plumePal.mid);
+            if (env > 0.65) {
+              put(px - side, py, rp() < 0.45 ? plumePal.hi : plumePal.headHi);
+              if (rp() < 0.42) put(px + side * 2, py, plumePal.hi);
+            }
+          }
+        }
+        const topX = sx + Math.round(leanS * 1.4);
+        put(topX, sy - plumeH, plumePal.hi);
+        put(topX + leanS, sy - plumeH, plumePal.headHi);
+      } else if (origHead) {
+        put(tipX, tipY - 1, plumePal.headMid);
+        put(tipX, tipY - 2, plumePal.headHi);
+        put(tipX + (wind > 0 ? 1 : -1), tipY - 1, plumePal.headDark);
+      }
+    } else if (origHead) {
+      put(tipX, tipY - 1, plumePal.headMid);
+      put(tipX, tipY - 2, plumePal.headHi);
+      put(tipX + (wind > 0 ? 1 : -1), tipY - 1, plumePal.headDark);
+    }
+  }
+}
+
+// --- objects/sedge.js ---
+/**
+ * objects/sedge.js
+ * Rumput teki 3 helai tegak simetris (menggantikan common-grass.js).
+ * Tanpa bayangan agar tetap bersih; mendukung varian kering (surf === "dry").
+ */
+function drawSedge(ctx, geom, theme, x, baseY, seed, surf = "grass") {
+  const rx = Math.round(x);
+  const ry = Math.round(baseY);
+  const r = rng(seed);
+  const isDry = surf === "dry";
+  const ramp = isDry
+    ? [theme.dryGrass.shade, theme.dryGrass.mid, theme.dryGrass.light]
+    : [theme.reed.base, theme.reed.mid, theme.reed.tip];
+
+  const hs = 8 + rInt(r, 4);
+  const lean = (r() - 0.5) * 0.6;
+  const blades = [[-2, hs, -1], [0, hs + 2, 0], [2, hs, 1]];
+
+  for (const [off, h, side] of blades) {
+    for (let k = 0; k < h; k++) {
+      const t = k / Math.max(1, h - 1);
+      const px = rx + off + Math.round(side * t * t * 2.2 + lean * t * 2);
+      const py = ry - k;
+      if (!insideTopDiamond(geom, px, py)) continue;
+      const tier = t < 0.34 ? 0 : t < 0.72 ? 1 : 2;
+      ctx.fillStyle = toRgb(ramp[tier]);
+      ctx.fillRect(px, py, 1, 1);
+    }
+  }
+}
+
+function generateSedge(geom, theme, terrainAt) {
+  const items = [];
+  for (let ty = 0; ty < geom.rows; ty++) {
+    for (let tx = 0; tx < geom.cols; tx++) {
+      const seed0 = (tx + 1) * 977 + (ty + 1) * 4099;
+      const count = 6 + Math.floor(hash2D(seed0, 17) * 6);
+      for (let i = 0; i < count; i++) {
+        const pt = samplePointInTile(geom, tx, ty, hash2D(seed0 + i * 13, 31), hash2D(seed0 + i * 29, 53), 0.12);
+        const surf = terrainAt(pt.x, pt.y);
+        if (surf !== "grass" && surf !== "dry") continue;
+        items.push({ x: pt.x, y: pt.y, seed: seed0 + i * 101, surf, depth: getIsoDepth(tx, ty, pt.u, pt.v) });
+      }
+    }
+  }
+  return items;
+}
+
+// --- objects/grass-tufts.js ---
+/**
+ * objects/grass-tufts.js
+ * Generator legacy helai rumput prosedural (fallback bila terrainAt tidak disediakan).
+ */
+
+function generateGrassTufts(geom, theme, getPatchValue = () => -999) {
+  const items = [];
+  for (let ty = 0; ty < geom.rows; ty++) {
+    for (let tx = 0; tx < geom.cols; tx++) {
+      const tileSeed = (tx + 1) * 977 + (ty + 1) * 4099;
+      const center = samplePointInTile(geom, tx, ty, 0.5, 0.5, 0.0);
+      const density = fbmNoise(center.x, center.y, 140, 3, 41, 89);
+      const baseCount = 14 + Math.floor(density * 22) + Math.floor(hash2D(tileSeed, 17) * 6);
+
+      const clusterCount = 2 + (hash2D(tileSeed, 23) > 0.55 ? 1 : 0);
+      const clusters = Array.from({ length: clusterCount }, (_, c) => ({
+        u: 0.16 + hash2D(tileSeed + c * 71, 31) * 0.68,
+        v: 0.16 + hash2D(tileSeed + c * 83, 47) * 0.68,
+        spread: 0.15 + hash2D(tileSeed + c * 97, 59) * 0.16
+      }));
+
+      for (let i = 0; i < baseCount; i++) {
+        let r1 = hash2D(tileSeed + i * 13, 31);
+        let r2 = hash2D(tileSeed + i * 29, 53);
+        if (hash2D(tileSeed + i * 43, 67) < 0.65) {
+          const cl = clusters[i % clusters.length];
+          const angle = hash2D(tileSeed + i * 61, 73) * Math.PI * 2;
+          const dist = Math.pow(hash2D(tileSeed + i * 79, 83), 0.75) * cl.spread;
+          r1 = Math.min(0.92, Math.max(0.08, cl.u + Math.cos(angle) * dist));
+          r2 = Math.min(0.92, Math.max(0.08, cl.v + Math.sin(angle) * dist));
+        }
+
+        const pt = samplePointInTile(geom, tx, ty, r1, r2, 0.12);
+        if (!insideTopDiamond(geom, pt.x, pt.y)) continue;
+
+        const patchVal = getPatchValue(pt.x, pt.y);
+        if (patchVal > 0.02) continue;
+        if (patchVal > -0.07 && hash2D(tileSeed + i * 31, 167) < 0.55) continue;
+
+        const colorRoll = hash2D(tileSeed + i * 19, 97);
+        items.push({
+          type: "grass",
+          x: pt.x,
+          y: pt.y,
+          bladeH: 4 + Math.floor(hash2D(tileSeed + i * 7, 79) * 7),
+          leanDir: hash2D(tileSeed + i * 17, 107) > 0.5 ? 1 : -1,
+          hasRight: hash2D(tileSeed + i * 23, 113) > 0.42,
+          hasLeft: hash2D(tileSeed + i * 37, 131) > 0.65,
+          col: colorRoll > 0.66 ? theme.ground.light : colorRoll > 0.30 ? theme.ground.mid : theme.ground.olive,
+          depth: getIsoDepth(tx, ty, pt.u, pt.v)
+        });
+      }
+    }
+  }
+  return items;
+}
+
+// --- objects/dry-twig.js ---
+/**
+ * objects/dry-twig.js
+ * Ranting kering pixel-art (varian: "fallen" | "cluster" | "upright").
+ * Palet: theme.twig (highlight, mid, bark, deep).
+ */
+
+function plotPixelLine(ctx, geom, x0, y0, x1, y1, color, thickness = 1) {
+  let ix0 = Math.round(x0), iy0 = Math.round(y0);
+  const ix1 = Math.round(x1), iy1 = Math.round(y1);
+  const dx = Math.abs(ix1 - ix0), sx = ix0 < ix1 ? 1 : -1;
+  const dy = -Math.abs(iy1 - iy0), sy = iy0 < iy1 ? 1 : -1;
+  let err = dx + dy;
+  ctx.fillStyle = toRgb(color);
+  while (true) {
+    if (insideTopDiamond(geom, ix0, iy0)) {
+      ctx.fillRect(ix0, iy0, thickness, 1);
+    }
+    if (ix0 === ix1 && iy0 === iy1) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; ix0 += sx; }
+    if (e2 <= dx) { err += dx; iy0 += sy; }
+  }
+}
+
+function drawDryTwig(ctx, geom, theme, bx, by, size = 18, variant = "fallen", seed = 901, shadowOpts = {}, { rng, drawShadow }) {
+  const rx = Math.round(bx);
+  const ry = Math.round(by);
+  const r = rng(seed);
+  const flip = r() > 0.5 ? 1 : -1;
+  const tPal = theme.twig;
+
+  if (variant === "upright") {
+    const h = Math.max(12, Math.round(size));
+    const topX = rx + flip * Math.round(2 + r() * 3);
+    const topY = ry - h;
+    const midX = rx + flip * Math.round(1 + r() * 1.5);
+    const midY = ry - Math.round(h * 0.52);
+    const forkStartY = ry - Math.round(h * (0.45 + r() * 0.16));
+    const forkStartX = rx + flip;
+    const forkEndX = forkStartX - flip * Math.round(5 + r() * 4);
+    const forkEndY = forkStartY - Math.round(5 + r() * 4);
+    const subX = midX + flip * Math.round(4 + r() * 3);
+    const subY = midY - Math.round(4 + r() * 3);
+
+    // Midday ground shadow matching the upright forked twig silhouette
+    if (shadowOpts.enabled !== false) {
+      const acc = new Map();
+      const sMidX = rx + (midX - rx) * 1.2 + flip * 2;
+      const sMidY = ry + 1;
+      const sTopX = rx + (topX - rx) * 1.25 + flip * 4;
+      const sTopY = ry + 2;
+      _bumpShadowLine(acc, rx, ry + 1, sMidX, sMidY, 3);
+      _bumpShadowLine(acc, sMidX, sMidY, sTopX, sTopY, 2);
+      _bumpShadowLine(acc, rx + flip, ry + 1, rx - flip * 5, ry + 3, 2);
+      _bumpShadowLine(acc, sMidX, sMidY, sMidX + flip * 5, sMidY - 2, 1);
+      _flushShadowMap(ctx, geom, theme, acc, shadowOpts);
+    }
+
+    plotPixelLine(ctx, geom, rx, ry - 1, midX, midY, tPal.deep, 2);
+    plotPixelLine(ctx, geom, rx, ry - 1, midX, midY, tPal.bark, 1);
+    plotPixelLine(ctx, geom, midX, midY, topX, topY, tPal.mid, 1);
+    plotPixelLine(ctx, geom, rx - 1, ry - 2, midX - 1, midY, tPal.highlight, 1);
+
+    plotPixelLine(ctx, geom, forkStartX, forkStartY, forkEndX, forkEndY, tPal.bark, 1);
+    plotPixelLine(ctx, geom, forkStartX, forkStartY - 1, forkEndX, forkEndY - 1, tPal.highlight, 1);
+
+    plotPixelLine(ctx, geom, midX, midY - 1, subX, subY, tPal.mid, 1);
+
+    if (insideTopDiamond(geom, topX, topY)) {
+      ctx.fillStyle = toRgb(tPal.highlight);
+      ctx.fillRect(topX, topY, 1, 1);
+    }
+    return;
+  }
+
+  const span = Math.max(12, Math.round(size));
+  const xA = rx - Math.round(span * 0.5) * flip;
+  const yA = ry + Math.round(span * 0.18);
+  const xB = rx + Math.round(span * 0.5) * flip;
+  const yB = ry - Math.round(span * 0.22);
+
+  const fx0 = rx + flip * Math.round(span * 0.08);
+  const fy0 = ry - Math.round(span * 0.04);
+  const fx1 = fx0 + flip * Math.round(4 + r() * 3);
+  const fy1 = fy0 - Math.round(4 + r() * 2);
+
+  const sx0 = rx - flip * Math.round(span * 0.18);
+  const sy0 = ry + Math.round(span * 0.06);
+  const sx1 = sx0 - flip * Math.round(2 + r() * 2);
+  const sy1 = sy0 - Math.round(3 + r() * 2);
+
+  const cx0 = rx - Math.round(span * 0.28) * flip;
+  const cy0 = ry - Math.round(span * 0.12);
+  const cx1 = rx + Math.round(span * 0.30) * flip;
+  const cy1 = ry + Math.round(span * 0.16);
+
+  // Exact pixel-matched shadow directly beneath every branch segment (no bulky ellipse)
+  if (shadowOpts.enabled !== false) {
+    const acc = new Map();
+    _bumpShadowLine(acc, xA, yA + 2, xB, yB + 2, 2);
+    _bumpShadowLine(acc, xA, yA + 1, xB, yB + 1, 1);
+    _bumpShadowLine(acc, fx0, fy0 + 2, fx1, fy1 + 2, 1);
+    _bumpShadowLine(acc, sx0, sy0 + 2, sx1, sy1 + 2, 1);
+    if (variant === "cluster") {
+      _bumpShadowLine(acc, cx0, cy0 + 2, cx1, cy1 + 2, 2);
+    }
+    _flushShadowMap(ctx, geom, theme, acc, shadowOpts);
+  }
+
+  plotPixelLine(ctx, geom, xA, yA + 1, xB, yB + 1, tPal.deep, 1);
+  plotPixelLine(ctx, geom, xA, yA, xB, yB, tPal.bark, 1);
+  plotPixelLine(ctx, geom, xA + flip, yA - 1, xB - flip, yB - 1, tPal.mid, 1);
+  plotPixelLine(ctx, geom, xA + flip * 2, yA - 1, rx + flip * 2, ry - 1, tPal.highlight, 1);
+
+  plotPixelLine(ctx, geom, fx0, fy0, fx1, fy1, tPal.bark, 1);
+  plotPixelLine(ctx, geom, fx0, fy0 - 1, fx1 - flip, fy1, tPal.highlight, 1);
+
+  plotPixelLine(ctx, geom, sx0, sy0, sx1, sy1, tPal.mid, 1);
+
+  if (variant === "cluster") {
+    plotPixelLine(ctx, geom, cx0, cy0 + 1, cx1, cy1 + 1, tPal.deep, 1);
+    plotPixelLine(ctx, geom, cx0, cy0, cx1, cy1, tPal.bark, 1);
+    plotPixelLine(ctx, geom, cx0, cy0 - 1, Math.round((cx0 + cx1) * 0.5), Math.round((cy0 + cy1) * 0.5) - 1, tPal.highlight, 1);
+  }
+}
+
+// --- objects/teak-tree.js ---
+/**
+ * objects/teak-tree.js
+ * Pohon jati tinggi prosedural berbasis seed (batang lurus beralur vertikal,
+ * akar banir melebar, percabangan bertingkat, dan daun lebar 5-pass berlapis).
+ * Seluruh warna dibaca dari THEME.teak (H, B, M, D, S, T, U + k, b, d, e).
+ */
+
+function _rng(seed) {
+  let st = (seed >>> 0) || 1;
+  return () => {
+    st = (st + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(st ^ (st >>> 15), 1 | st);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// --- Midday Realistic Shadow Helpers (only for teak-tree & coconut-palm) ---
+function _flushShadowMap(ctx, geom, theme, acc, shadowOpts = {}) {
+  const clip = shadowOpts.clipToDiamond !== false;
+  acc.forEach((hits, key) => {
+    const comma = key.indexOf(",");
+    const ix = Number(key.slice(0, comma));
+    const iy = Number(key.slice(comma + 1));
+    if (clip && !insideTopDiamond(geom, ix, iy)) return;
+    const kind = shadowOpts.terrainAt
+      ? shadowOpts.terrainAt(ix, iy)
+      : (shadowOpts.isOnPatch && shadowOpts.isOnPatch(ix, iy) ? "soil" : "grass");
+    const k = SHADOW_KEYS[kind] || SHADOW_KEYS.grass;
+    const colKey = hits >= 4 ? k.core : hits >= 2 ? k.mid : k.outer;
+    const rgb = theme.shadow[colKey];
+    if (!rgb) return;
+    ctx.fillStyle = toRgb(rgb);
+    ctx.fillRect(ix, iy, 1, 1);
+  });
+}
+
+function _bumpShadow(acc, x, y, weight = 1) {
+  const ix = Math.round(x);
+  const iy = Math.round(y);
+  const key = ix + "," + iy;
+  const prev = acc.get(key) || 0;
+  acc.set(key, prev + weight);
+}
+
+function drawTeakMiddayShadow(ctx, geom, theme, rx, ry, H, scale, trunkBaseHW, seed, tiers, pads, shadowOpts = {}) {
+  if (shadowOpts.enabled === false) return;
+  const acc = new Map();
+  const baseY = ry + 1;
+  const rT = _rng(seed + 4243);
+
+  // Compact solid contact core around trunk & root flare
+  const coreRx = Math.max(5, Math.round(trunkBaseHW * 1.55));
+  const coreRy = Math.max(3, Math.round(trunkBaseHW * 0.72));
+  for (let dy = -coreRy; dy <= coreRy; dy++) {
+    for (let dx = -coreRx; dx <= coreRx; dx++) {
+      if ((dx * dx) / (coreRx * coreRx) + (dy * dy) / (coreRy * coreRy) <= 1.0) {
+        _bumpShadow(acc, rx + dx, baseY + dy, 4);
+      }
+    }
+  }
+
+  // Build top-down radial canopy clusters (wider spread + visible gaps between branches & leaves)
+  const canopySpreadX = 54 * scale;
+  const canopySpreadY = 28 * scale;
+  const branchCount = 9;
+  const baseAng = rT() * Math.PI * 2;
+  const clusters = [];
+
+  for (let i = 0; i < branchCount; i++) {
+    const ang = baseAng + (i / branchCount) * Math.PI * 2 + (rT() - 0.5) * 0.24;
+    const reach = (0.62 + rT() * 0.42);
+    const ex = rx + Math.cos(ang) * canopySpreadX * reach;
+    const ey = baseY + Math.sin(ang) * canopySpreadY * reach;
+
+    // Cast visible branch shadow radiating from trunk base to each outer leaf cluster
+    const steps = Math.max(8, Math.round(Math.hypot(ex - rx, ey - baseY)));
+    for (let s = 2; s <= steps; s++) {
+      const u = s / steps;
+      const bxP = rx + (ex - rx) * u;
+      const byP = baseY + (ey - baseY) * u;
+      _bumpShadow(acc, bxP, byP, u < 0.55 ? 2 : 1);
+      if (u < 0.35) _bumpShadow(acc, bxP, byP + 1, 2);
+    }
+
+    // Two scalloped leaf rosettes along each branch (leaving sunlit openings between branches)
+    for (const u of [0.56, 0.94]) {
+      clusters.push({
+        cx: rx + (ex - rx) * u + (rT() - 0.5) * 6 * scale,
+        cy: baseY + (ey - baseY) * u + (rT() - 0.5) * 3.5 * scale,
+        rx: (10.8 + rT() * 5.8) * scale * (u > 0.8 ? 1.06 : 0.86),
+        ry: (6.3 + rT() * 3.4) * scale * (u > 0.8 ? 1.06 : 0.86),
+        localSeed: i * 2.13 + u * 5.7 + seed * 0.1
+      });
+    }
+  }
+
+  // Add inner crown leaf rosettes from the actual tree's pads for authentic silhouette fidelity
+  pads.forEach((p, idx) => {
+    if (idx % 3 !== 0) return;
+    const px = rx + (p.cx - rx) * 0.95;
+    const py = baseY + (p.cy - (ry - H * 0.55)) * 0.28;
+    clusters.push({
+      cx: px,
+      cy: py,
+      rx: p.rx * 1.12,
+      ry: Math.max(3.6, p.ry * 0.68),
+      localSeed: idx * 1.37 + seed * 0.1
+    });
+  });
+
+  // Paint lobed broad-leaf rosettes with crisp open sunlight perforations (holes)
+  clusters.forEach((c, idx) => {
+    const xMin = Math.floor(c.cx - c.rx - 3);
+    const xMax = Math.ceil(c.cx + c.rx + 3);
+    const yMin = Math.floor(c.cy - c.ry - 2);
+    const yMax = Math.ceil(c.cy + c.ry + 2);
+    for (let y = yMin; y <= yMax; y++) {
+      for (let x = xMin; x <= xMax; x++) {
+        const dx = (x - c.cx) / Math.max(1.0, c.rx);
+        const dy = (y - c.cy) / Math.max(1.0, c.ry);
+        const ang = Math.atan2(dy, dx);
+        const lobe = 0.22 * Math.sin(ang * 5.0 + c.localSeed) + 0.14 * Math.cos(ang * 8.0 - c.localSeed * 1.2);
+        const d = Math.hypot(dx, dy) - lobe;
+        const hv = hash2D(x * 1.7 + c.localSeed * 11, y * 1.7 - c.localSeed * 7);
+        if (d > 0.94 + (hv - 0.5) * 0.20) continue;
+        // Balanced light holes where sunlight passes between leaves/branches
+        const holeNoise = smoothNoise(x + seed * 3, y * 1.8 - seed, 6.5);
+        if (d > 0.38 && holeNoise > 0.78) continue;
+        if (d > 0.72 && hv > 0.80) continue;
+        _bumpShadow(acc, x, y, d < 0.45 ? 2 : 1);
+      }
+    }
+  });
+
+  // Carve a few organic dappled sunlight pinholes inside mid-canopy (never erasing the trunk contact core)
+  for (const [key, hits] of Array.from(acc.entries())) {
+    if (hits >= 4) continue;
+    const comma = key.indexOf(",");
+    const ix = Number(key.slice(0, comma));
+    const iy = Number(key.slice(comma + 1));
+    const distFromBase = Math.hypot((ix - rx) / Math.max(1, coreRx * 1.6), (iy - baseY) / Math.max(1, coreRy * 1.6));
+    if (distFromBase < 1.0) continue;
+    const gNoise = smoothNoise(ix + seed * 7, iy * 1.9 + 41, 7.2);
+    if (gNoise > 0.86) acc.delete(key);
+  }
+
+  _flushShadowMap(ctx, geom, theme, acc, shadowOpts);
+}
+
+function drawPalmMiddayShadow(ctx, geom, theme, rx, ry, scale, seed, shadowOpts = {}) {
+  if (shadowOpts.enabled === false) return;
+  const acc = new Map();
+  const baseY = ry + 1;
+  const rS = _rng(seed + 7717);
+
+  // Dense core from crownshaft & 4 coconut bunches right under the trunk
+  const coreRx = Math.round(10.5 * scale);
+  const coreRy = Math.round(5.6 * scale);
+  for (let dy = -coreRy; dy <= coreRy; dy++) {
+    for (let dx = -coreRx; dx <= coreRx; dx++) {
+      const dist = Math.hypot(dx / Math.max(1, coreRx), dy / Math.max(1, coreRy));
+      if (dist <= 1.0 + (hash2D(rx + dx * 3, baseY + dy * 5 + seed) - 0.5) * 0.22) {
+        _bumpShadow(acc, rx + dx, baseY + dy, dist < 0.62 ? 4 : 2);
+      }
+    }
+  }
+  for (let b = 0; b < 4; b++) {
+    const ba = b * (Math.PI * 0.5) + 0.40 + (rS() - 0.5) * 0.30;
+    const bcx = rx + Math.cos(ba) * 7.2 * scale;
+    const bcy = baseY + Math.sin(ba) * 3.8 * scale;
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        if ((dx * dx) / 9 + (dy * dy) / 4 <= 1.0) {
+          _bumpShadow(acc, bcx + dx, bcy + dy, 3);
+        }
+      }
+    }
+  }
+
+  // Wide 360° radial starburst matching full upper frond span (~50-64 * scale)
+  const frondCount = 13;
+  const baseRot = rS() * Math.PI * 2;
+  for (let f = 0; f < frondCount; f++) {
+    const ang = baseRot + (f / frondCount) * Math.PI * 2 + (rS() - 0.5) * 0.11;
+    const fLen = (48 + rS() * 16) * scale;
+    const dx0 = Math.cos(ang);
+    const dy0 = Math.sin(ang);
+    const px0 = -dy0;
+    const py0 = dx0;
+    const curveDir = (f % 2 === 0 ? 1 : -1) * (0.04 + rS() * 0.08);
+    const steps = Math.max(36, Math.round(fLen * 1.4));
+
+    let lastDist = -5;
+    let lIdx = 0;
+    for (let s = 3; s <= steps; s++) {
+      const u = s / steps;
+      const dist = u * fLen;
+      const bend = u > 0.48 ? Math.pow((u - 0.48) / 0.52, 1.8) * curveDir * fLen : 0;
+      const sx = rx + (dx0 * dist + px0 * bend);
+      const sy = baseY + (dy0 * dist + py0 * bend) * 0.50;
+
+      // Crisp dark central rachis spine (clearly readable in all directions)
+      _bumpShadow(acc, sx, sy, u < 0.58 ? 3 : 2);
+      if (u < 0.42) _bumpShadow(acc, sx + px0 * 0.6, sy + py0 * 0.3, 1);
+
+      // Distinct pinnate leaflets with crisp sunlit wedges between fronds & blades
+      if (dist - lastDist >= 2.7 * scale && u > 0.14 && u < 0.98) {
+        lastDist = dist;
+        lIdx++;
+        const env = Math.sin(Math.pow(u, 0.72) * Math.PI);
+        const bladeLen = (5.0 + env * 8.6) * scale * (0.88 + 0.24 * hash2D(lIdx * 5, f * 17 + seed));
+        const bSteps = Math.max(2, Math.round(bladeLen));
+        const sweep = 0.26 + u * 0.26;
+        for (const side of [-1, 1]) {
+          const sLen = lIdx % 2 === 0 ? bSteps : Math.max(2, bSteps - 1);
+          for (let k = 1; k <= sLen; k++) {
+            const lx = sx + (px0 * side + dx0 * sweep) * k;
+            const ly = sy + (py0 * side + dy0 * sweep) * k * 0.50;
+            _bumpShadow(acc, lx, ly, (u < 0.52 && k <= 2) ? 2 : 1);
+          }
+        }
+      }
+    }
+  }
+
+  _flushShadowMap(ctx, geom, theme, acc, shadowOpts);
+}
+
+// --- Midday Realistic Shadows for Bush, Rock & Dry Twig ---
+function drawBushMiddayShadow(ctx, geom, theme, rx, ry, w, h, lobes, seed, shadowOpts = {}) {
+  if (shadowOpts.enabled === false) return;
+  const acc = new Map();
+  const baseY = ry;
+
+  lobes.forEach((lobe, lIdx) => {
+    const cx = rx + lobe.ox * 0.92;
+    const cy = baseY + lobe.oy * 0.25;
+    const radX = Math.max(4, lobe.lw * 0.49);
+    const radY = Math.max(2, lobe.lw * 0.23);
+    const localSeed = seed + lIdx * 43;
+
+    const xMin = Math.floor(cx - radX - 1);
+    const xMax = Math.ceil(cx + radX + 1);
+    const yMin = Math.floor(cy - radY - 1);
+    const yMax = Math.ceil(cy + radY + 1);
+
+    for (let y = yMin; y <= yMax; y++) {
+      for (let x = xMin; x <= xMax; x++) {
+        const dx = (x - cx) / Math.max(1.0, radX);
+        const dy = (y - cy) / Math.max(1.0, radY);
+        const ang = Math.atan2(dy, dx);
+        const scallop = 0.09 * Math.sin(ang * 6.0 + localSeed) + 0.05 * Math.cos(ang * 9.0 - localSeed);
+        const d = Math.hypot(dx, dy) - scallop;
+        const hv = hash2D(x * 2.1 + localSeed, y * 2.7 - seed);
+        if (d > 0.95 + (hv - 0.5) * 0.10) continue;
+        // Subtle leaf-edge speckle only at outermost rim
+        if (d > 0.80 && hv > 0.78) continue;
+        _bumpShadow(acc, x, y, d < 0.48 ? 3 : d < 0.78 ? 2 : 1);
+      }
+    }
+  });
+
+  // Grounding contact shadow strip directly beneath the center lobe
+  const cHalf = Math.max(4, Math.round(w * 0.34));
+  for (let dx = -cHalf; dx <= cHalf; dx++) {
+    _bumpShadow(acc, rx + dx, baseY, Math.abs(dx) < cHalf * 0.6 ? 2 : 1);
+  }
+
+  _flushShadowMap(ctx, geom, theme, acc, shadowOpts);
+}
+
+function drawReedMiddayShadow(ctx, geom, theme, rx, ry, clumpH, seed, shadowOpts = {}) {
+  if (shadowOpts.enabled === false) return;
+  const acc = new Map();
+  const baseY = ry;
+
+  // Thin tight shadow ribbon directly beneath the 7 curved reed blades
+  const bladeCount = 7;
+  for (let b = 0; b < bladeCount; b++) {
+    const ox = (b - 3) * 2;
+    const curveDir = b < 3 ? -1 : (b > 3 ? 1 : (hash2D(seed + b, 409) > 0.5 ? 1 : -1));
+    const spread = Math.abs(b - 3) === 0 ? 1 : 2;
+    _bumpShadow(acc, rx + ox, baseY, 2);
+    _bumpShadow(acc, rx + ox + curveDir * spread, baseY + 1, 1);
+  }
+  // Subtle narrow center base anchor (never a bulky oval)
+  for (let dx = -4; dx <= 4; dx++) {
+    _bumpShadow(acc, rx + dx, baseY, Math.abs(dx) <= 2 ? 2 : 1);
+  }
+
+  _flushShadowMap(ctx, geom, theme, acc, shadowOpts);
+}
+
+function drawRockMiddayShadow(ctx, geom, theme, rx, ry, w, h, ridgeX, seed, shadowOpts = {}) {
+  if (shadowOpts.enabled === false) return;
+  const acc = new Map();
+  const baseY = ry;
+  const radX = Math.max(4, w * 0.50);
+  const radY = Math.max(2, w * 0.22);
+  const skewX = ridgeX * 0.15;
+
+  const xMin = Math.floor(rx - radX - 2);
+  const xMax = Math.ceil(rx + radX + 2);
+  const yMin = Math.floor(baseY - radY - 1);
+  const yMax = Math.ceil(baseY + radY + 1);
+
+  // Tight solid asymmetric stone footprint hugging the base (zero midday overhang, NO light holes)
+  for (let y = yMin; y <= yMax; y++) {
+    for (let x = xMin; x <= xMax; x++) {
+      const dx = (x - (rx + skewX * 0.2)) / Math.max(1.0, radX);
+      const dy = (y - baseY) / Math.max(1.0, radY);
+      const ang = Math.atan2(dy, dx);
+      const facet = 0.08 * Math.cos(ang * 3.0 + seed * 0.7) + 0.05 * Math.sin(ang * 5.0 - seed);
+      const d = Math.hypot(dx, dy) - facet;
+      if (d > 0.94) continue;
+      _bumpShadow(acc, x, y, d < 0.58 ? 4 : d < 0.82 ? 2 : 1);
+    }
+  }
+
+  _flushShadowMap(ctx, geom, theme, acc, shadowOpts);
+}
+
+function _bumpShadowLine(acc, x0, y0, x1, y1, weight = 1) {
+  let ix0 = Math.round(x0), iy0 = Math.round(y0);
+  const ix1 = Math.round(x1), iy1 = Math.round(y1);
+  const dx = Math.abs(ix1 - ix0), sx = ix0 < ix1 ? 1 : -1;
+  const dy = -Math.abs(iy1 - iy0), sy = iy0 < iy1 ? 1 : -1;
+  let err = dx + dy;
+  while (true) {
+    _bumpShadow(acc, ix0, iy0, weight);
+    if (ix0 === ix1 && iy0 === iy1) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; ix0 += sx; }
+    if (e2 <= dx) { err += dx; iy0 += sy; }
+  }
+}
+
+function drawTeakTree(ctx, geom, theme, bx, by, options = {}, shadowOpts = {}, drawShadow = null) {
+  const seed = options.seed ?? 2026;
+  const scale = options.scale ?? 1.0;
+  const pal = theme.teak;
+  const rx = Math.round(bx);
+  const ry = Math.round(by);
+
+  const r = _rng(seed);
+  const H = (186 + Math.floor(r() * 24)) * scale;
+  const sway = (r() - 0.5) * 5.0 * scale;
+  const flip = r() < 0.5 ? -1 : 1;
+  const trunkBaseHW = (5.2 + r() * 0.9) * scale;
+
+  const dot = (x, y, key) => {
+    const rgb = pal[key];
+    if (!rgb) return;
+    ctx.fillStyle = toRgb(rgb);
+    ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+  };
+
+  const trunkCX = (t) => rx + sway * Math.pow(t, 1.3) + Math.sin(t * Math.PI * 1.7 + seed) * scale;
+  const trunkHW = (t) => {
+    const flare = t < 0.16 ? 10.5 * scale * Math.pow(1.0 - Math.min(1.0, t / 0.16), 2.4) : 0.0;
+    return Math.max(0.8, trunkBaseHW * (1.0 - t * 0.80) + flare);
+  };
+
+  // Midday lobed canopy shadow is drawn after tiers & pads are generated
+
+  const tiers = [];
+  const numTiers = 8 + (r() < 0.45 ? 1 : 0);
+  for (let i = 0; i < numTiers; i++) {
+    const frac = i / Math.max(1, numTiers - 1);
+    const tBase = Math.max(0.15, Math.min(0.89, 0.17 + frac * 0.69 + (r() - 0.5) * 0.026));
+    const env = 0.48 + 0.52 * Math.sin(Math.pow(frac, 0.76) * Math.PI * 0.92);
+    const side = (i % 2 === 0 ? 1 : -1) * flip;
+    const slope = 0.40 + frac * 0.34 + (r() - 0.5) * 0.12;
+    const blen = (17.0 + env * 19.0) * (0.86 + r() * 0.24) * scale;
+    tiers.push({ t: tBase, side, len: blen, slope, rad: (6.4 + env * 4.5 + r() * 1.4) * scale, isMain: true });
+
+    if (r() < (frac > 0.15 ? 0.84 : 0.45)) {
+      const tOpp = Math.min(0.92, tBase + 0.022 + r() * 0.028);
+      const blen2 = blen * (0.60 + r() * 0.32);
+      tiers.push({ t: tOpp, side: -side, len: blen2, slope: slope * (0.9 + r() * 0.25), rad: (5.6 + env * 3.8 + r() * 1.2) * scale, isMain: false });
+    }
+  }
+
+  // Kubah puncak tajuk membulat
+  tiers.push({ t: 0.86, side: -1, len: (15 + r() * 4) * scale, slope: 0.85, rad: 9.2 * scale, isMain: true });
+  tiers.push({ t: 0.88, side:  1, len: (14 + r() * 4) * scale, slope: 0.90, rad: 8.8 * scale, isMain: true });
+  tiers.push({ t: 0.92, side: -1, len: (9 + r() * 3) * scale,  slope: 1.25, rad: 8.5 * scale, isMain: true });
+  tiers.push({ t: 0.93, side:  1, len: (8 + r() * 3) * scale,  slope: 1.30, rad: 8.2 * scale, isMain: true });
+  tiers.push({ t: 0.96, side:  0, len: (6 + r() * 3) * scale,  slope: 1.65, rad: 10.2 * scale, isMain: true });
+
+  const pads = [];
+  for (const br of tiers) {
+    const y0 = ry - br.t * H;
+    const x0 = trunkCX(br.t);
+    br.x0 = x0;
+    br.y0 = y0;
+    if (br.side === 0) {
+      br.ex = x0 + (r() - 0.5) * 3 * scale;
+      br.ey = y0 - br.len;
+    } else {
+      br.ex = x0 + br.side * br.len;
+      br.ey = y0 - br.len * br.slope;
+    }
+    const nSub = br.isMain ? 3 : 2;
+    for (let s = 0; s < nSub; s++) {
+      const u = nSub > 1 ? (0.36 + (s / (nSub - 1)) * 0.64) : 0.78;
+      const pcx = br.x0 + (br.ex - br.x0) * u + (r() - 0.5) * (br.side === 0 ? 6 : 4.2) * scale;
+      const pcy = br.y0 + (br.ey - br.y0) * u + (r() - 0.5) * (br.side === 0 ? 4 : 3.2) * scale;
+      const rad = br.rad * (0.76 + u * 0.32) * (0.88 + r() * 0.22);
+      pads.push({ cx: pcx, cy: pcy, rx: rad, ry: rad * (0.66 + r() * 0.14), side: br.side, frontOv: br.t > 0.62 && s === 0 });
+    }
+  }
+
+  for (const ft of [0.60, 0.74, 0.85, 0.94]) {
+    const fx = trunkCX(ft) + (r() - 0.5) * 10 * scale;
+    const fy = ry - ft * H + (r() - 0.5) * 6 * scale;
+    const fr = (7.2 + (ft - 0.5) * 5.2 + r() * 1.8) * scale;
+    pads.push({ cx: fx, cy: fy, rx: fr, ry: fr * 0.70, side: 0, frontOv: true });
+  }
+
+  const drawLeafPad = (cx, cy, radX, radY, mode, localSeed) => {
+    const xMin = Math.floor(cx - radX - 3), xMax = Math.ceil(cx + radX + 3);
+    const yMin = Math.floor(cy - radY - 3), yMax = Math.ceil(cy + radY + 3);
+    for (let y = yMin; y <= yMax; y++) {
+      for (let x = xMin; x <= xMax; x++) {
+        const dx = (x - cx) / Math.max(1.0, radX);
+        const dy = (y - cy) / Math.max(1.0, radY);
+        const ang = Math.atan2(dy, dx);
+        const lobe = 0.20 * Math.sin(ang * 5.0 + localSeed) + 0.12 * Math.cos(ang * 8.0 - localSeed * 1.3);
+        const d = Math.hypot(dx, dy) - lobe;
+        const hv = hash2D(x * 1.7 + localSeed * 13, y * 1.7 - localSeed * 7);
+        if (mode === "back") {
+          if (d <= 0.98 + (hv - 0.5) * 0.24) {
+            const shade = dy * 0.55 + dx * 0.25 + (hv - 0.5) * 0.38;
+            dot(x, y, shade > 0.35 ? "U" : shade > 0.05 ? "T" : "S");
+          }
+        } else if (mode === "mid") {
+          if (d <= 0.80 + (hv - 0.5) * 0.26 && dy <= 0.52) {
+            const leafWave = Math.sin((x + y * 0.6) * 0.55 + localSeed) * 0.18;
+            const shade = dy * 0.6 + dx * 0.25 + leafWave + (hv - 0.5) * 0.28;
+            dot(x, y, shade > 0.22 ? "S" : shade > -0.10 ? "D" : "M");
+          }
+        } else if (mode === "top") {
+          if (d <= 0.58 + (hv - 0.5) * 0.24 && dy <= 0.10) {
+            const shade = dy * 0.75 + dx * 0.42 + (hv - 0.5) * 0.25;
+            dot(x, y, shade < -0.34 ? "H" : shade < -0.05 ? "B" : "M");
+          }
+        }
+      }
+    }
+  };
+
+  drawTeakMiddayShadow(ctx, geom, theme, rx, ry, H, scale, trunkBaseHW, seed, tiers, pads, shadowOpts);
+
+  pads.forEach((p, idx) => drawLeafPad(p.cx, p.cy + 2.0 * scale, p.rx * 1.04, p.ry * 1.02, "back", idx * 1.37 + seed * 0.1));
+
+  for (let y = Math.floor(ry - H * 0.90); y <= ry; y++) {
+    const t = (ry - y) / H;
+    const cx = trunkCX(t);
+    const hw = trunkHW(t);
+    const x0 = Math.round(cx - hw), x1 = Math.round(cx + hw);
+    const span = Math.max(1, x1 - x0);
+    for (let x = x0; x <= x1; x++) {
+      const nx = (x - x0) / span;
+      const ridge = Math.sin((x - cx) * 1.45 + Math.sin(y * 0.16) * 0.7) * 0.16;
+      const hv = (hash2D(x, y) - 0.5) * 0.14;
+      let rootGroove = 0.0;
+      if (t < 0.14 && Math.cos((nx - 0.5) * 13.0) < -0.35) rootGroove = 0.30 * (1.0 - t / 0.14);
+      const shade = nx + ridge + hv + rootGroove;
+      dot(x, y, shade < 0.28 ? "k" : shade < 0.58 ? "b" : shade < 0.84 ? "d" : "e");
+    }
+  }
+
+  const rootToes = [
+    [-16, 1, "k"], [-15, 0, "k"], [-14, 0, "b"], [-13, 1, "d"],
+    [-9,  1, "b"], [-8,  2, "d"], [-7,  2, "e"], [-6,  1, "b"],
+    [-2,  2, "k"], [-1,  2, "b"], [0,   3, "d"], [1,   2, "b"],
+    [4,   2, "d"], [5,   1, "b"], [6,   2, "e"], [9,   1, "d"],
+    [11,  1, "e"], [13,  1, "d"], [15,  1, "e"], [16,  0, "d"]
+  ];
+  for (const [ox, oyMax, rkey] of rootToes) {
+    for (let oy = 0; oy <= oyMax; oy++) dot(rx + ox * scale, ry + oy, oy === 0 ? rkey : "e");
+  }
+
+  for (const br of tiers) {
+    if (br.side === 0) continue;
+    const steps = Math.max(1, Math.round(Math.hypot(br.ex - br.x0, br.ey - br.y0)));
+    for (let s = 0; s <= steps; s++) {
+      const u = s / steps;
+      const bxP = br.x0 + (br.ex - br.x0) * u;
+      const byP = br.y0 + (br.ey - br.y0) * u - Math.sin(u * Math.PI) * 1.5 * scale;
+      dot(bxP, byP, u > 0.35 ? "d" : "b");
+      if (u < 0.45 && br.isMain) dot(bxP, byP + 1, "e");
+    }
+  }
+
+  pads.forEach((p, idx) => {
+    const ox = p.frontOv ? 0 : p.side * 1.8 * scale;
+    drawLeafPad(p.cx + ox, p.cy, p.rx * 0.96, p.ry * 0.94, "mid", idx * 1.37 + seed * 0.1);
+  });
+  pads.forEach((p, idx) => {
+    const ox = p.frontOv ? 0 : p.side * 1.4 * scale;
+    drawLeafPad(p.cx + ox - 0.8 * scale, p.cy - 1.5 * scale, p.rx * 0.90, p.ry * 0.84, "top", idx * 1.37 + seed * 0.1);
+  });
+
+  for (let ox = -18; ox <= 18; ox++) {
+    if (hash2D(rx + ox, ry + seed * 2) > 0.62) {
+      const oy = Math.abs(ox) < 10 ? 1 : 0;
+      dot(rx + ox * scale, ry + oy, Math.abs(ox) > 9 ? "D" : "S");
+      if (hash2D(rx + ox * 3, ry + 7) > 0.65) dot(rx + ox * scale, ry + oy - 1, "M");
+    }
+  }
+}
+
+// --- objects/coconut-palm.js ---
+/**
+ * objects/coconut-palm.js
+ * Pohon kelapa prosedural berbasis seed (tinggi H = 232..245 px, visual ~213..222 px).
+ * Pelepah lurus dulu (u <= 0.52) lalu melengkung lembut di ujung luar, dengan
+ * helai daun mandiri berjarak 1.0 px, kontras selang-seling, ujung gelap, batang
+ * abu-taupe bercincin (0.8x ramping), serat crownshaft, dan 4 tandan kelapa.
+ * Seluruh warna dibaca dari THEME.palm (H, B, M, D, S, k, b, d, e, w, f, z, y, n, c).
+ */
+
+function _rng(seed) {
+  let st = (seed >>> 0) || 1;
+  return () => {
+    st = (st + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(st ^ (st >>> 15), 1 | st);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function drawPalmTree(ctx, geom, theme, bx, by, options = {}, shadowOpts = {}, drawShadow = null) {
+  const seed = options.seed ?? 5101;
+  const scale = options.scale ?? 1.0;
+  const pal = theme.palm;
+  const rx = Math.round(bx);
+  const ry = Math.round(by);
+
+  const r = _rng(seed);
+  const H = (232 + Math.floor(r() * 14)) * scale;
+  const crownY = ry - H * 0.68;
+  const lean = (r() < 0.5 ? 1 : -1) * (13.0 + r() * 8.0) * scale;
+  const crownX = rx + lean;
+  const trunkLen = Math.max(1, ry - crownY);
+
+  const dot = (x, y, key) => {
+    const rgb = pal[key];
+    if (!rgb) return;
+    ctx.fillStyle = toRgb(rgb);
+    ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+  };
+
+  const trunkCX = (y) => {
+    const t = Math.max(0, Math.min(1, (ry - y) / trunkLen));
+    return rx + (crownX - rx) * Math.pow(t, 1.48) + Math.sin(t * Math.PI) * (-lean * 0.14);
+  };
+
+  drawPalmMiddayShadow(ctx, geom, theme, rx, ry, scale, seed, shadowOpts);
+
+  const drawCoconut = (cx, cy, rad) => {
+    const ri = Math.ceil(rad);
+    for (let dy = -ri; dy <= ri; dy++) {
+      for (let dx = -ri; dx <= ri; dx++) {
+        if (Math.hypot(dx, dy) <= rad + 0.18) {
+          const s = (dx * 0.55 + dy * 0.65) / Math.max(1.0, rad);
+          dot(cx + dx, cy + dy, s < -0.26 ? "y" : s < 0.25 ? "n" : "c");
+        }
+      }
+    }
+  };
+
+  const drawFrondStraightBend = (ox, oy, angDeg, length, tipDroop, leafletLen, layerMode, lseed, fanMode = "normal") => {
+    const ang = (angDeg * Math.PI) / 180;
+    const dx0 = Math.cos(ang), dy0 = Math.sin(ang);
+    const lenS = length * scale;
+    const droopS = tipDroop * scale;
+    const llS = leafletLen * 1.10 * scale;
+    const steps = Math.max(28, Math.round(lenS * 1.4));
+    const spine = [];
+    for (let s = 0; s <= steps; s++) {
+      const u = s / steps;
+      const bend = u > 0.52 ? Math.pow((u - 0.52) / 0.48, 2.05) : 0.0;
+      spine.push([ox + dx0 * lenS * u, oy + dy0 * lenS * u + droopS * bend, u]);
+    }
+
+    let lastD = -10.0;
+    let lIdx = 0;
+    for (let s = 3; s < steps; s++) {
+      const [sx, sy, u] = spine[s];
+      const dist = u * lenS;
+      if (dist - lastD < 1.0 * scale) continue;
+      lastD = dist;
+      lIdx++;
+
+      const env = Math.sin(Math.pow(u, 0.72) * Math.PI);
+      const llen = llS * (0.34 + 0.66 * env) * (0.88 + 0.24 * hash2D(lIdx, lseed));
+      if (llen < 2.2) continue;
+
+      const p1 = spine[Math.min(steps, s + 1)];
+      const p0 = spine[Math.max(0, s - 1)];
+      let tx = p1[0] - p0[0], ty = p1[1] - p0[1];
+      const tlen = Math.max(0.01, Math.hypot(tx, ty));
+      tx /= tlen; ty /= tlen;
+      const outS = dx0 >= 0 ? 1.0 : -1.0;
+      const jit = (hash2D(lIdx * 7, lseed) - 0.5) * 0.14;
+
+      let strands;
+      if (fanMode === "front") {
+        strands = [
+          [-0.62 + jit, 0.78, llen * 1.12, 1.0],
+          [ 0.62 - jit, 0.78, llen * 1.12, 1.0]
+        ];
+      } else if (fanMode === "upright") {
+        strands = [
+          [-0.76 + jit, -0.34 + u * 0.62, llen * 0.90, -1.0],
+          [ 0.76 - jit, -0.34 + u * 0.62, llen * 0.90,  1.0]
+        ];
+      } else if (fanMode === "droop") {
+        strands = [
+          [outS * 0.54 + tx * 0.26 + jit, 0.86, llen * 1.06, 1.0],
+          [-outS * 0.34 + tx * 0.28 - jit, 0.88, llen * 0.84, -1.0]
+        ];
+      } else {
+        strands = [
+          [tx * 0.38 + outS * 0.18 + jit, 0.90, llen * 1.14, 1.0],
+          [tx * 0.44 - dx0 * 0.16 - jit, -0.64 * (1.0 - u * 0.65), llen * 0.68, -1.0]
+        ];
+      }
+
+      const altShift = lIdx % 2 === 0 ? 0.22 : -0.18;
+      for (let [lx, ly, lCur, sgn] of strands) {
+        const lm = Math.max(0.01, Math.hypot(lx, ly));
+        lx /= lm; ly /= lm;
+        const lsteps = Math.max(2, Math.round(lCur));
+        for (let k = 1; k <= lsteps; k++) {
+          const lu = k / lsteps;
+          const pxF = sx + lx * k;
+          const pyF = sy + ly * k + (fanMode !== "upright" ? lu * lu * 2.1 * scale : lu * lu * 1.2 * scale);
+          const isTip = k === lsteps;
+          let key;
+          if (layerMode === "back") {
+            key = isTip ? "S" : (lu * 0.65 + altShift) < 0.38 ? "D" : "S";
+          } else if (layerMode === "mid") {
+            const val = lu * 0.72 + altShift + (sgn > 0 ? 0.08 : -0.16);
+            key = isTip ? "S" : val < 0.20 ? "B" : val < 0.56 ? "M" : val < 0.84 ? "D" : "S";
+          } else {
+            const val = lu * 0.68 + altShift + (sgn > 0 ? 0.06 : -0.14);
+            key = isTip ? "D" : val < 0.22 ? "H" : val < 0.54 ? "B" : val < 0.80 ? "M" : "D";
+          }
+          dot(pxF, pyF, key);
+        }
+      }
+    }
+
+    for (const [sx, sy, u] of spine) {
+      if (layerMode === "back") dot(sx, sy, u > 0.25 ? "D" : "S");
+      else if (layerMode === "mid") dot(sx, sy, u < 0.74 ? "B" : "M");
+      else {
+        dot(sx, sy, u < 0.80 ? "H" : "B");
+        if (u < 0.30) dot(sx, sy + 1, "B");
+      }
+    }
+  };
+
+  const backFronds = [
+    [116, 56 + r() * 5, 10, 13, "droop"],
+    [136, 60 + r() * 5, 12, 14, "droop"],
+    [98,  52 + r() * 4, 9,  12, "droop"],
+    [64,  56 + r() * 5, 10, 13, "droop"],
+    [44,  60 + r() * 5, 12, 14, "droop"],
+    [82,  52 + r() * 4, 9,  12, "droop"],
+    [152, 58 + r() * 5, 14, 14, "droop"],
+    [28,  58 + r() * 5, 14, 14, "droop"]
+  ];
+  backFronds.forEach(([a, ln, dr, ll, fm], idx) => {
+    drawFrondStraightBend(crownX, crownY + 2 * scale, a + (r() - 0.5) * 5, ln, dr, ll, "back", seed + idx * 17, fm);
+  });
+
+  for (let y = Math.floor(crownY + 1); y <= ry; y++) {
+    const t = (ry - y) / trunkLen;
+    const cx = trunkCX(y);
+    const flare = t < 0.10 ? 3.36 * scale * Math.pow((0.10 - t) / 0.10, 2.1) : 0;
+    const hw = (2.08 + (1.0 - t) * 1.52) * scale + flare;
+    const x0 = Math.round(cx - hw), x1 = Math.round(cx + hw);
+    const span = Math.max(1, x1 - x0);
+    const isRing = (y % 4 === 0);
+    const isSub = (y % 4 === 3);
+    for (let x = x0; x <= x1; x++) {
+      const nx = (x - x0) / span;
+      const hv = (hash2D(x * 3, y * 5) - 0.5) * 0.16;
+      let key;
+      if (isRing) key = nx < 0.30 ? "d" : "e";
+      else if (isSub && nx > 0.12 && nx < 0.88) key = nx > 0.48 ? "d" : "b";
+      else {
+        const s = nx + hv;
+        key = s < 0.30 ? "k" : s < 0.62 ? "b" : s < 0.86 ? "d" : "e";
+      }
+      dot(x, y, key);
+    }
+  }
+  for (let ox = -12; ox <= 12; ox++) {
+    if (hash2D(rx + ox * 2, ry + seed) > 0.48) {
+      const oy = Math.abs(ox) > 6 ? 0 : 1;
+      dot(rx + ox * scale, ry + oy, Math.abs(ox) > 5 ? "M" : "D");
+      if (hash2D(rx + ox * 5, ry + 3) > 0.64) dot(rx + ox * scale, ry + oy - 1, "B");
+    }
+  }
+
+  for (let dy = -6; dy <= 8; dy++) {
+    for (let dx = -6; dx <= 6; dx++) {
+      if ((dx * dx) / 36 + (dy * dy) / 49 <= 1.0) {
+        const hv = hash2D(crownX + dx, crownY + dy);
+        dot(crownX + dx * scale, crownY + dy * scale, hv > 0.62 ? "w" : hv > 0.25 ? "f" : "z");
+      }
+    }
+  }
+
+  const midFronds = [
+    [174, 62 + r() * 5, 16, 15, "normal"],
+    [196, 60 + r() * 5, 18, 15, "normal"],
+    [185, 58 + r() * 4, 15, 14, "normal"],
+    [6,   62 + r() * 5, 16, 15, "normal"],
+    [-16, 60 + r() * 5, 18, 15, "normal"],
+    [-5,  58 + r() * 4, 15, 14, "normal"],
+    [158, 56 + r() * 5, 16, 14, "normal"],
+    [22,  56 + r() * 5, 16, 14, "normal"]
+  ];
+  midFronds.forEach(([a, ln, dr, ll, fm], idx) => {
+    drawFrondStraightBend(crownX, crownY - scale, a + (r() - 0.5) * 5, ln, dr, ll, "mid", seed + 100 + idx * 19, fm);
+  });
+
+  const topFronds = [
+    [-96,  52 + r() * 5, 8,  13, "upright"],
+    [-124, 56 + r() * 5, 14, 14, "normal"],
+    [-56,  56 + r() * 5, 14, 14, "normal"],
+    [-146, 58 + r() * 5, 18, 14, "normal"],
+    [-34,  58 + r() * 5, 18, 14, "normal"],
+    [-74,  50 + r() * 4, 10, 12, "upright"]
+  ];
+  topFronds.forEach(([a, ln, dr, ll, fm], idx) => {
+    drawFrondStraightBend(crownX, crownY - 3 * scale, a + (r() - 0.5) * 5, ln, dr, ll, "top", seed + 200 + idx * 23, fm);
+  });
+
+  const bunches = [
+    [crownX - 10 * scale, crownY + 7 * scale,  4],
+    [crownX + 10 * scale, crownY + 6 * scale,  4],
+    [crownX - 14 * scale, crownY + 20 * scale, 3],
+    [crownX + 16 * scale, crownY + 18 * scale, 4]
+  ];
+  bunches.forEach(([bcx, bcy, cnt], bIdx) => {
+    dot((crownX + bcx) * 0.5, (crownY + bcy) * 0.5, "f");
+    for (let k = 0; k < cnt; k++) {
+      const ang = k * ((Math.PI * 2) / cnt) + bIdx * 0.7;
+      drawCoconut(bcx + Math.cos(ang) * 3.3 * scale, bcy + Math.sin(ang) * 2.8 * scale, (k % 2 === 0 ? 3.0 : 2.6) * scale);
+    }
+  });
+
+  drawFrondStraightBend(crownX, crownY + 5 * scale, 102 + (r() - 0.5) * 10, 40 + r() * 4, 6, 14, "top", seed + 301, "front");
+}
+
+    // =========================================================
+    // 5. OBJECT LAYER ORCHESTRATOR (objectLayer only)
+    // =========================================================
+    /**
+ * scripts/iso-object-factory.js
+ * Orkestrator layer objek (dipertahankan untuk helper bersama: SHADOW_KEYS,
+ * rng/rInt, drawConnectedShadow, renderObjectToSprite, buildObjectLayer).
+ * Definisi masing-masing objek disimpan terpisah di folder ../objects/.
+ */
+
+
+
+/** Pemetaan kelompok bayangan per jenis permukaan (ATURAN BAYANGAN v2). */
+const SHADOW_KEYS = {
+  grass: { core: "groundCore", mid: "groundMid", outer: "groundOuter" },
+  dry:   { core: "dryCore",    mid: "dryMid",    outer: "dryOuter" },
+  soil:  { core: "patchCore",  mid: "patchMid",  outer: "patchOuter" },
+  sand:  { core: "sandCore",   mid: "sandMid",   outer: "sandOuter" },
+  water: { core: "waterCore",  mid: "waterMid",  outer: "waterOuter" }
+};
+
+function rng(seed) {
+  let st = (seed >>> 0) || 1;
+  return () => {
+    st = (st + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(st ^ (st >>> 15), 1 | st);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const rInt = (r, n) => Math.floor(r() * n);
+
+/** Menggambar bayangan elips menyambung yang warnanya mengikuti permukaan di bawahnya. */
+function drawConnectedShadow(ctx, geom, theme, rx, ry, spanWidth, opts = {}) {
+  const {
+    backRows = 3,
+    frontRows = 6,
+    mode = "default",
+    isOnPatch = () => false,
+    clipToDiamond = true,
+    terrainAt = null,
+    soft = false
+  } = opts;
+
+  const halfSpanX = Math.max(4, Math.round(spanWidth * 0.62));
+  const totalRows = Math.max(2, backRows + frontRows);
+
+  for (let r = 0; r < totalRows; r++) {
+    const oy = r - backRows;
+    const py = ry + oy;
+    const vDist = oy < 0
+      ? Math.abs(oy) / Math.max(1, backRows)
+      : oy / Math.max(1, frontRows);
+
+    const widthTaper = Math.sqrt(Math.max(0.10, 1 - vDist * vDist * 0.62));
+    const rowHalfW = Math.max(2, Math.round(halfSpanX * widthTaper));
+
+    for (let dx = -rowHalfW; dx <= rowHalfW; dx++) {
+      const px = rx + dx;
+      if (clipToDiamond && !insideTopDiamond(geom, px, py)) continue;
+
+      const hDist = Math.abs(dx) / Math.max(1, rowHalfW);
+      const radial = Math.hypot(hDist * 0.90, vDist * 0.92);
+
+      const kind = terrainAt ? terrainAt(px, py) : (isOnPatch(px, py) ? "soil" : "grass");
+      const k = SHADOW_KEYS[kind] || SHADOW_KEYS.grass;
+      let shadowCol = null;
+      if (mode === "reed") {
+        if (radial <= 0.72) shadowCol = theme.shadow.reedDark;
+        else if (radial <= 1.04) shadowCol = theme.shadow.reedDeep;
+      } else if (soft) {
+        if (radial <= 0.60) shadowCol = theme.shadow[k.mid];
+        else if (radial <= 1.00) shadowCol = theme.shadow[k.outer];
+      } else {
+        if (radial <= 0.50) shadowCol = theme.shadow[k.core];
+        else if (radial <= 0.80) shadowCol = theme.shadow[k.mid];
+        else if (radial <= 1.04) shadowCol = theme.shadow[k.outer];
+      }
+
+      if (shadowCol) {
+        ctx.fillStyle = toRgb(shadowCol);
+        ctx.fillRect(px, py, 1, 1);
+      }
+    }
+  }
+}
+
+/** Merender satu objek ke offscreen sprite mandiri (pivot di bawah-tengah). */
+function renderObjectToSprite(geom, theme, obj, spriteSize = { w: 72, h: 72 }) {
+  const canvas = document.createElement("canvas");
+  canvas.width = spriteSize.w;
+  canvas.height = spriteSize.h;
+  const sctx = canvas.getContext("2d");
+  sctx.imageSmoothingEnabled = false;
+
+  const pivotX = Math.floor(spriteSize.w / 2);
+  const pivotY = spriteSize.h - 10;
+  const opts = { clipToDiamond: false };
+
+  if (obj.type === "bush") drawBush(sctx, geom, theme, pivotX, pivotY, obj.h, obj.w, obj.seed, obj.decor, opts, drawConnectedShadow);
+  else if (obj.type === "rock") drawRock(sctx, geom, theme, pivotX, pivotY, obj.w, obj.h, obj.seed, opts, drawConnectedShadow);
+  else if (obj.type === "reed") drawReed(sctx, geom, theme, pivotX, pivotY, obj.h, obj.seed, opts, drawConnectedShadow);
+  else if (obj.type === "twig") drawDryTwig(sctx, geom, theme, pivotX, pivotY, obj.size, obj.variant, obj.seed, opts, { rng, drawShadow: drawConnectedShadow });
+  else if (obj.type === "teak") drawTeakTree(sctx, geom, theme, pivotX, pivotY, obj, opts, drawConnectedShadow);
+  else if (obj.type === "palm") drawPalmTree(sctx, geom, theme, pivotX, pivotY, obj, opts, drawConnectedShadow);
+
+  return { canvas, pivotX, pivotY };
+}
+
+/** Merender seluruh objek (dan rumput opsional) ke objectLayer terpisah sesuai depth isometrik. */
+function buildObjectLayer(geom, theme, sceneObjects, { isOnPatch = () => false, getPatchValue = () => -999, includeGrass = true, terrainAt = null } = {}) {
+  const layer = document.createElement("canvas");
+  layer.width = geom.worldW;
+  layer.height = geom.worldH;
+  const octx = layer.getContext("2d");
+  octx.imageSmoothingEnabled = false;
+
+  const queue = [];
+
+  if (includeGrass && terrainAt) {
+    generateSedge(geom, theme, terrainAt).forEach((g) => {
+      queue.push({
+        depth: g.depth,
+        draw() {
+          drawSedge(octx, geom, theme, g.x, g.y, g.seed, g.surf);
+        }
+      });
+    });
+  } else if (includeGrass) {
+    generateGrassTufts(geom, theme, getPatchValue).forEach((g) => {
+      queue.push({
+        depth: g.depth,
+        draw() {
+          octx.fillStyle = toRgb(g.col);
+          for (let h = 1; h <= g.bladeH; h++) {
+            const bendX = g.bladeH >= 6 && h > g.bladeH - 2 ? g.leanDir : 0;
+            if (insideTopDiamond(geom, g.x + bendX, g.y - h)) octx.fillRect(g.x + bendX, g.y - h, 1, 1);
+          }
+          if (g.hasRight) {
+            for (let h = 1; h <= Math.max(2, g.bladeH - 2); h++) {
+              if (insideTopDiamond(geom, g.x + 2, g.y - h)) octx.fillRect(g.x + 2, g.y - h, 1, 1);
+            }
+          }
+          if (g.hasLeft) {
+            for (let h = 1; h <= Math.max(2, g.bladeH - 3); h++) {
+              if (insideTopDiamond(geom, g.x - 2, g.y - h)) octx.fillRect(g.x - 2, g.y - h, 1, 1);
+            }
+          }
+        }
+      });
+    });
+  }
+
+  sceneObjects.forEach((obj) => {
+    const pt = samplePointInTile(geom, obj.tx, obj.ty, obj.r1, obj.r2, 0.24);
+    if (!insideTopDiamond(geom, pt.x, pt.y)) return;
+
+    queue.push({
+      depth: getIsoDepth(obj.tx, obj.ty, pt.u, pt.v),
+      draw() {
+        const sOpts = { isOnPatch, terrainAt, enabled: state.showShadows };
+        if (obj.type === "bush") drawBush(octx, geom, theme, pt.x, pt.y, obj.h, obj.w, obj.seed, obj.decor, sOpts, drawConnectedShadow);
+        else if (obj.type === "rock") drawRock(octx, geom, theme, pt.x, pt.y, obj.w, obj.h, obj.seed, sOpts, drawConnectedShadow);
+        else if (obj.type === "reed") drawReed(octx, geom, theme, pt.x, pt.y, obj.h, obj.seed, sOpts, drawConnectedShadow);
+        else if (obj.type === "twig") drawDryTwig(octx, geom, theme, pt.x, pt.y, obj.size, obj.variant, obj.seed, sOpts, { rng, drawShadow: drawConnectedShadow });
+        else if (obj.type === "teak") drawTeakTree(octx, geom, theme, pt.x, pt.y, obj, sOpts, drawConnectedShadow);
+        else if (obj.type === "palm") drawPalmTree(octx, geom, theme, pt.x, pt.y, obj, sOpts, drawConnectedShadow);
+      }
+    });
+  });
+
+  queue.sort((a, b) => a.depth - b.depth);
+  queue.forEach((item) => item.draw());
+  return layer;
+}
+
+    // =========================================================
+    // 6. SCENE CONFIG: 5x5 COUPLED 5-TILE INSPECTOR
+    // =========================================================
+    const geom = createIsoGeometry({
+      worldW: 1280,
+      worldH: 640,
+      tileW: 128,
+      tileH: 64,
+      cols: 5,
+      rows: 5,
+      sideHeight: 12
+    });
+    const TILE_MAP = ["ggggg","ggggg","ggggg","ggggg","ggggg"];
+    const SOIL_PATCHES = [];
+    function createCuratedObjects() { return []; }
+
+    // =========================================================
+    // 7. STATE, LAYERS & REBUILD
+    // =========================================================
+    const canvas = document.getElementById("terrain");
+    const ctx = canvas.getContext("2d");
+
+    const state = {
+      seed: 2026,
+      showTerrain: true,
+      showObjects: true,
+      showGrass: false,
+      soilJitter: 0.12,
+      tileWeights: { grass: 30, dry: 15, soil: 15, sand: 20, water: 20 },
+      showShadows: true,
+      showGrid: false,
+      time: "siang"
+    };
+
+    let terrainBuffer = null;
+    let objectLayer = null;
+    let sceneObjects = createCuratedObjects(state.seed);
+    let grassCount = 0;
+
+    const terrainAt = (px, py) => surfaceAtMulti(geom, px, py, TILE_MAP, SOIL_PATCHES);
+    const isOnPatch = (px, py) => terrainAt(px, py) === "soil";
+    const maxPatchAt = (px, py) => {
+      let best = -999;
+      for (let i = 0; i < SOIL_PATCHES.length; i++) {
+        const v = getPatchFieldValue(geom, px, py, SOIL_PATCHES[i]);
+        if (v > best) best = v;
+      }
+      return best;
+    };
+
+    function syncThemeUI() {
+      document.documentElement.style.setProperty("--ui-accent", toRgb(THEME.ground.light));
+      document.getElementById("statObjCount").textContent = String(sceneObjects.length);
+      document.getElementById("statGrassCount").textContent = String(grassCount);
+      document.getElementById("statSeed").textContent = String(state.seed);
+      const isl = document.getElementById("inspSeedLabel"); if (isl) isl.textContent = "#" + String(state.seed);
+      syncTileInspectorUI();
+    }
+
+    function rebuildLayers() {
+      terrainBuffer = buildTerrainBufferMulti(geom, THEME, SOIL_PATCHES, TILE_MAP);
+      grassCount = state.showGrass ? generateSedge(geom, THEME, terrainAt).length : 0;
+      objectLayer = buildObjectLayer(geom, THEME, sceneObjects, {
+        isOnPatch,
+        getPatchValue: maxPatchAt,
+        includeGrass: state.showGrass,
+        terrainAt
+      });
+      syncThemeUI();
+    }
+
+    function drawTileGridOverlay(targetCtx) {
+      targetCtx.save();
+      targetCtx.strokeStyle = "rgba(255,255,255,0.28)";
+      targetCtx.lineWidth = 1;
+      for (let ty = 0; ty < geom.rows; ty++) {
+        for (let tx = 0; tx < geom.cols; tx++) {
+          const top = isoTileToScreenTop(geom, tx, ty);
+          const x = Math.round(top.x) + 0.5;
+          const y = Math.round(top.y) + 0.5;
+          targetCtx.beginPath();
+          targetCtx.moveTo(x, y);
+          targetCtx.lineTo(x + geom.halfTW, y + geom.halfTH);
+          targetCtx.lineTo(x, y + geom.tileH);
+          targetCtx.lineTo(x - geom.halfTW, y + geom.halfTH);
+          targetCtx.closePath();
+          targetCtx.stroke();
+        }
+      }
+      targetCtx.restore();
+    }
+
+    // =========================================================
+    // 8. INTERACTIVE CAMERA (DPR, pan, cursor zoom, pulsing hover)
+    // =========================================================
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const minZoom = 0.4;
+    const maxZoom = 5.0;
+    const cycleMs = 950;
+    const maxShift = 6;
+
+    let zoom = 1.0;
+    let panX = 0;
+    let panY = 0;
+    let hoveredTile = null;
+    let rafId = null;
+    let isPanning = false;
+    let lastPanX = 0;
+    let lastPanY = 0;
+
+    function fitCamera() {
+      const padX = 48;
+      const padY = 96;
+      const leftClear = viewW > 640 ? 180 : 0;
+      const fitZ = Math.min(
+        (viewW - padX - leftClear) / 760,
+        (viewH - padY) / 440,
+        1.9
+      );
+      zoom = Math.max(minZoom, Math.min(maxZoom, Math.round(fitZ * 20) / 20));
+      const focusX = geom.cx - (viewW > 640 ? 70 / zoom : 0);
+      const focusY = geom.midY + 6;
+      panX = Math.round(viewW * 0.5 - focusX * zoom);
+      panY = Math.round(viewH * 0.5 - focusY * zoom);
+      updateZoomLabel();
+    }
+
+    function updateZoomLabel() {
+      document.getElementById("zoomVal").textContent = `${Math.round(zoom * 100)}%`;
+    }
+
+    function drawCornerTriangles(tx, ty, nowMs) {
+      const top = isoTileToScreenTop(geom, tx, ty);
+      const sx = Math.round(top.x);
+      const sy = Math.round(top.y);
+      const phase = ((nowMs % cycleMs) / cycleMs) * Math.PI * 2;
+      const shift = Math.round(((1 - Math.cos(phase)) * 0.5) * maxShift);
+      const shade = Math.round(234 + (shift / maxShift) * 20);
+      ctx.fillStyle = `rgb(${shade}, ${shade - 2}, ${Math.min(255, shade - 16)})`;
+
+      ctx.fillRect(sx - 1, sy + 1 + shift, 2, 1);
+      ctx.fillRect(sx - 3, sy + 2 + shift, 6, 1);
+      ctx.fillRect(sx - 4, sy + 3 + shift, 8, 1);
+
+      const botY = sy + geom.tileH;
+      ctx.fillRect(sx - 1, botY - 2 - shift, 2, 1);
+      ctx.fillRect(sx - 3, botY - 3 - shift, 6, 1);
+      ctx.fillRect(sx - 4, botY - 4 - shift, 8, 1);
+
+      const leftX = sx - geom.halfTW;
+      const midY = sy + geom.halfTH;
+      ctx.fillRect(leftX + 2 + shift, midY - 1, 1, 2);
+      ctx.fillRect(leftX + 3 + shift, midY - 2, 1, 4);
+      ctx.fillRect(leftX + 4 + shift, midY - 3, 1, 6);
+
+      const rightX = sx + geom.halfTW;
+      ctx.fillRect(rightX - 3 - shift, midY - 1, 1, 2);
+      ctx.fillRect(rightX - 4 - shift, midY - 2, 1, 4);
+      ctx.fillRect(rightX - 5 - shift, midY - 3, 1, 6);
+    }
+
+    // =========================================================
+    // 8b. WAKTU: Pagi, Siang, Sore, Malam (di atas warna nativ THEME)
+    // =========================================================
+    const TIME_FILTERS = {
+      pagi:  { label: "Pagi",  icon: "sunrise", bg: "#1c2224", gain: [1.04, 1.02, 0.96], sat: 1.04, contrast: 1.02, bright: 6,   shTint: [44, 72, 108], shAmt: 0.14, hiTint: [255, 236, 192], hiAmt: 0.16 },
+      siang: { label: "Siang", icon: "sun",     bg: null,      gain: [1.0, 1.0, 1.0],    sat: 1.0,  contrast: 1.0,  bright: 0,   shTint: [0, 0, 0],     shAmt: 0,    hiTint: [0, 0, 0],       hiAmt: 0 },
+      sore:  { label: "Sore",  icon: "sunset",  bg: "#241918", gain: [1.14, 0.88, 0.68], sat: 1.12, contrast: 1.08, bright: -6,  shTint: [64, 38, 72],  shAmt: 0.28, hiTint: [255, 178, 98],  hiAmt: 0.28 },
+      malam: { label: "Malam", icon: "moon",    bg: "#0d121c", gain: [0.46, 0.56, 0.84], sat: 0.68, contrast: 1.12, bright: -18, shTint: [10, 22, 48],  shAmt: 0.42, hiTint: [132, 176, 222], hiAmt: 0.20 }
+    };
+
+    function getActiveTimeFilter() {
+      return TIME_FILTERS[state.time] || TIME_FILTERS.siang;
+    }
+
+    const compositeLayer = document.createElement("canvas");
+    compositeLayer.width = geom.worldW; compositeLayer.height = geom.worldH;
+    const cctx = compositeLayer.getContext("2d");
+
+    const filteredLayer = document.createElement("canvas");
+    filteredLayer.width = geom.worldW; filteredLayer.height = geom.worldH;
+    const fctx = filteredLayer.getContext("2d");
+
+    function _clampB(v) { return v < 0 ? 0 : v > 255 ? 255 : Math.round(v); }
+
+    function applyAtmosphereToComposite() {
+      cctx.clearRect(0, 0, geom.worldW, geom.worldH);
+      cctx.imageSmoothingEnabled = false;
+      if (state.showTerrain && terrainBuffer) cctx.drawImage(terrainBuffer, 0, 0);
+      if (state.showGrid) drawTileGridOverlay(cctx);
+      if (state.showObjects && objectLayer) cctx.drawImage(objectLayer, 0, 0);
+
+      const tf = getActiveTimeFilter();
+      document.body.style.background = tf.bg || THEME.background || "#181c18";
+      if (state.time === "siang") return compositeLayer;
+
+      const gainR = tf.gain[0], gainG = tf.gain[1], gainB = tf.gain[2];
+      const sat = tf.sat, contrast = tf.contrast, bright = tf.bright;
+      const W = geom.worldW, H = geom.worldH;
+      const img = cctx.getImageData(0, 0, W, H);
+      const d = img.data;
+
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] === 0) continue;
+        let r = d[i], g = d[i + 1], b = d[i + 2];
+        const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+        r = luma + (r - luma) * sat;
+        g = luma + (g - luma) * sat;
+        b = luma + (b - luma) * sat;
+        r = (r * gainR + bright - 128) * contrast + 128;
+        g = (g * gainG + bright - 128) * contrast + 128;
+        b = (b * gainB + bright - 128) * contrast + 128;
+        const lumN = Math.max(0, Math.min(1, luma / 255));
+        const shW = (1 - lumN) * (1 - lumN), hiW = lumN * lumN;
+        if (tf.shAmt > 0) { const w = shW * tf.shAmt; r += (tf.shTint[0] - r) * w; g += (tf.shTint[1] - g) * w; b += (tf.shTint[2] - b) * w; }
+        if (tf.hiAmt > 0) { const w = hiW * tf.hiAmt; r += (tf.hiTint[0] - r) * w; g += (tf.hiTint[1] - g) * w; b += (tf.hiTint[2] - b) * w; }
+        d[i] = _clampB(r); d[i + 1] = _clampB(g); d[i + 2] = _clampB(b);
+      }
+
+      fctx.clearRect(0, 0, W, H);
+      fctx.putImageData(img, 0, 0);
+      return filteredLayer;
+    }
+
+    function updateAtmoUI() {
+      const tf = getActiveTimeFilter();
+      const btnA = document.getElementById("btnAtmo");
+      btnA.title = `Waktu: ${tf.label}`;
+      btnA.classList.toggle("on", document.getElementById("popAtmo").classList.contains("open"));
+      document.querySelectorAll("[data-time]").forEach((b) => b.classList.toggle("active", b.dataset.time === state.time));
+    }
+
+    function render(nowMs = performance.now()) {
+      const sourceLayer = applyAtmosphereToComposite();
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * Math.round(panX), dpr * Math.round(panY));
+      ctx.imageSmoothingEnabled = false;
+
+      ctx.drawImage(sourceLayer, 0, 0);
+      if (hoveredTile) drawCornerTriangles(hoveredTile.tx, hoveredTile.ty, nowMs);
+
+      ctx.restore();
+    }
+
+    function loop(nowMs) {
+      render(nowMs);
+      rafId = hoveredTile ? requestAnimationFrame(loop) : null;
+    }
+
+    function updateHover(sx, sy) {
+      const wx = (sx - panX) / zoom;
+      const wy = (sy - panY) / zoom;
+      const next = screenToIsoTile(geom, wx, wy);
+      const changed = (next?.tx !== hoveredTile?.tx) || (next?.ty !== hoveredTile?.ty);
+      if (next) {
+        const surf = terrainAt(Math.round(wx), Math.round(wy));
+        document.getElementById("statTile").textContent = `(${next.tx}, ${next.ty})`;
+        document.getElementById("statSurface").textContent =
+          surf === "sand" ? "Sand" : surf === "water" ? "Water" : surf === "soil" ? "Soil" : surf === "dry" ? "Dry Grass" : surf === "grass" ? "Grass" : "—";
+      } else {
+        document.getElementById("statTile").textContent = "—";
+        document.getElementById("statSurface").textContent = "—";
+      }
+      if (changed) {
+        hoveredTile = next;
+        if (hoveredTile && rafId === null) rafId = requestAnimationFrame(loop);
+      }
+    }
+
+    function resize() {
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(viewW * dpr);
+      canvas.height = Math.round(viewH * dpr);
+      fitCamera();
+      render();
+    }
+
+    canvas.addEventListener("auxclick", (e) => { if (e.button === 1) e.preventDefault(); });
+
+    canvas.addEventListener("mousedown", (e) => {
+      if (e.button === 0 || e.button === 1) {
+        e.preventDefault();
+        isPanning = true;
+        lastPanX = e.clientX;
+        lastPanY = e.clientY;
+        canvas.classList.add("dragging");
+      }
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      if (isPanning) {
+        panX += e.clientX - lastPanX;
+        panY += e.clientY - lastPanY;
+        lastPanX = e.clientX;
+        lastPanY = e.clientY;
+        render();
+        return;
+      }
+      if (e.target === canvas) {
+        updateHover(sx, sy);
+        if (!hoveredTile) render();
+      }
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (isPanning) {
+        isPanning = false;
+        canvas.classList.remove("dragging");
+      }
+    });
+
+    canvas.addEventListener("mouseleave", () => {
+      if (!isPanning && hoveredTile !== null) {
+        hoveredTile = null;
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        document.getElementById("statTile").textContent = "—";
+        document.getElementById("statSurface").textContent = "—";
+        render();
+      }
+    });
+
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const nextZoom = Math.min(maxZoom, Math.max(minZoom, zoom * Math.exp(-e.deltaY * 0.0015)));
+      if (nextZoom === zoom) return;
+      const wx = (sx - panX) / zoom;
+      const wy = (sy - panY) / zoom;
+      zoom = nextZoom;
+      panX = sx - wx * zoom;
+      panY = sy - wy * zoom;
+      updateZoomLabel();
+      updateHover(sx, sy);
+      render();
+    }, { passive: false });
+
+    function zoomBy(factor) {
+      const sx = viewW * 0.5;
+      const sy = viewH * 0.5;
+      const nextZoom = Math.min(maxZoom, Math.max(minZoom, zoom * factor));
+      if (nextZoom === zoom) return;
+      const wx = (sx - panX) / zoom;
+      const wy = (sy - panY) / zoom;
+      zoom = nextZoom;
+      panX = sx - wx * zoom;
+      panY = sy - wy * zoom;
+      updateZoomLabel();
+      render();
+    }
+
+    // =========================================================
+    // 9. UI CONTROLS WIRING
+    // =========================================================
+    document.querySelectorAll("[data-time]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        state.time = btn.dataset.time;
+        updateAtmoUI();
+        render();
+      });
+    });
+
+    function wireToggle(id, key, needsRebuild = false) {
+      const el = document.getElementById(id);
+      el.addEventListener("click", () => {
+        state[key] = !state[key];
+        el.classList.toggle("on", state[key]);
+        if (needsRebuild) rebuildLayers();
+        render();
+      });
+    }
+
+    wireToggle("toggleTerrain", "showTerrain", false);
+    wireToggle("toggleObjects", "showObjects", false);
+    wireToggle("toggleGrass", "showGrass", true);
+    wireToggle("toggleShadows", "showShadows", true);
+    wireToggle("toggleGrid", "showGrid", false);
+
+    document.getElementById("btnRandomSeed").addEventListener("click", () => {
+      state.seed = 1000 + Math.floor(Math.random() * 8999);
+      sceneObjects = createCuratedObjects(state.seed);
+      rebuildLayers();
+      render();
+    });
+
+    const popAtmo = document.getElementById("popAtmo");
+    function closeAtmoPops() {
+      popAtmo.classList.remove("open");
+      updateAtmoUI();
+    }
+    document.getElementById("btnAtmo").addEventListener("click", (e) => {
+      e.stopPropagation();
+      popAtmo.classList.toggle("open");
+      updateAtmoUI();
+    });
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#popAtmo") && !e.target.closest("#btnAtmo")) {
+        closeAtmoPops();
+      }
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeAtmoPops();
+    });
+
+    document.getElementById("btnZoomIn").addEventListener("click", () => zoomBy(1.25));
+    document.getElementById("btnZoomOut").addEventListener("click", () => zoomBy(0.8));
+    document.getElementById("btnReset").addEventListener("click", () => {
+      fitCamera();
+      render();
+    });
+
+
+    const TILE_UI = {
+      grass: { sl: "slGrass", val: "valGrass", seg: "segGrass", dot: "dotGrass", col: () => toRgb(THEME.ground.mid) },
+      dry:   { sl: "slDry",   val: "valDry",   seg: "segDry",   dot: "dotDry",   col: () => toRgb(THEME.dryGrass.mid) },
+      soil:  { sl: "slSoil",  val: "valSoil",  seg: "segSoil",  dot: "dotSoil",  col: () => toRgb(THEME.patch.mid) },
+      sand:  { sl: "slSand",  val: "valSand",  seg: "segSand",  dot: "dotSand",  col: () => toRgb(THEME.sand.gold) },
+      water: { sl: "slWater", val: "valWater", seg: "segWater", dot: "dotWater", col: () => toRgb(THEME.water.light) }
+    };
+
+    function syncTileInspectorUI() {
+      const w = state.tileWeights;
+      for (const k of TILE_KEYS) {
+        const ui = TILE_UI[k];
+        const col = ui.col();
+        const sl = document.getElementById(ui.sl);
+        const vl = document.getElementById(ui.val);
+        const sg = document.getElementById(ui.seg);
+        const dt = document.getElementById(ui.dot);
+        if (sl) { sl.value = String(w[k]); sl.style.setProperty("--thumb-col", col); }
+        if (vl) vl.textContent = `${w[k]}%`;
+        if (sg) { sg.style.width = `${w[k]}%`; sg.style.background = col; }
+        if (dt) dt.style.background = col;
+      }
+      const jv = document.getElementById("jitterVal");
+      if (jv) jv.textContent = state.soilJitter.toFixed(2);
+    }
+
+    function setCoupledTileWeight(changedKey, rawVal) {
+      const nextVal = Math.max(0, Math.min(100, Math.round(rawVal)));
+      const others = TILE_KEYS.filter((k) => k !== changedKey);
+      const remaining = 100 - nextVal;
+      const otherSum = others.reduce((acc, k) => acc + state.tileWeights[k], 0);
+
+      const next = { ...state.tileWeights, [changedKey]: nextVal };
+      if (remaining === 0) {
+        others.forEach((k) => { next[k] = 0; });
+      } else if (otherSum === 0) {
+        const base = Math.floor(remaining / others.length);
+        let rem = remaining - base * others.length;
+        others.forEach((k) => { next[k] = base + (rem > 0 ? 1 : 0); rem--; });
+      } else {
+        const exact = others.map((k) => ({ k, v: (state.tileWeights[k] / otherSum) * remaining }));
+        let assigned = 0;
+        exact.forEach((e) => { e.fl = Math.floor(e.v); e.frac = e.v - e.fl; assigned += e.fl; });
+        let rem = remaining - assigned;
+        exact.slice().sort((a, b) => b.frac - a.frac).forEach((e) => {
+          if (rem > 0) { e.fl++; rem--; }
+        });
+        exact.forEach((e) => { next[e.k] = e.fl; });
+      }
+
+      state.tileWeights = next;
+      syncTileInspectorUI();
+      rebuildLayers();
+      render();
+    }
+
+    TILE_KEYS.forEach((k) => {
+      document.getElementById(TILE_UI[k].sl).addEventListener("input", (e) => {
+        setCoupledTileWeight(k, Number(e.target.value));
+      });
+    });
+
+    document.getElementById("soilJitterSlider").addEventListener("input", (e) => {
+      state.soilJitter = Number(e.target.value);
+      syncTileInspectorUI();
+      rebuildLayers();
+      render();
+    });
+
+    document.getElementById("btnNoiseSeed").addEventListener("click", () => {
+      state.seed = 1000 + Math.floor(Math.random() * 8999);
+      rebuildLayers();
+      render();
+    });
+
+    document.getElementById("btnEqualize").addEventListener("click", () => {
+      state.tileWeights = { grass: 20, dry: 20, soil: 20, sand: 20, water: 20 };
+      syncTileInspectorUI();
+      rebuildLayers();
+      render();
+    });
+
+    window.addEventListener("resize", resize);
+
+    // Boot
+    if (window.lucide) window.lucide.createIcons();
+    rebuildLayers();
+    resize();
+  </script>
+</body>
+</html>
