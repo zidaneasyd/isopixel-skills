@@ -8,9 +8,12 @@ Skill modular untuk membangun scene terrain isometrik pixel-art 2D HTML5 Canvas 
 - Bayangan statis (midday) berbasis permukaan dengan `SHADOW_KEYS` untuk 5 ground
 - Siklus & filter waktu `pagi`, `siang`, `sore`, `malam` (tanpa musim, cuaca, purnama, palet kustom, animasi angin, atau siklus bayangan dinamis)
 
-## Contoh Mandiri
+## Template dan Demo
 
-Buka [`examples/iso-plane.html`](examples/iso-plane.html) untuk contoh plane isometrik dengan dua kolam water organik, pohon jati tinggi yang pantulannya terbagi ke kolam yang disentuh, serta alang-alang, hover, pan/zoom, dan filter waktu.
+- [`templates/iso-terrain-engine.html`](templates/iso-terrain-engine.html) adalah template engine/editor lengkap untuk dikembangkan: inspektor komposisi 5 tile, seed noise, objek, kamera, dan filter waktu.
+- [`examples/iso-plane.html`](examples/iso-plane.html) adalah demo fitur spesifik: dua kolam water organik, pantulan pohon jati tinggi yang terpotong ke tiap kolam, alang-alang, pan/zoom, dan filter waktu.
+
+Keduanya sengaja dipisah: gunakan template untuk memulai scene baru, dan example untuk mempelajari atau melihat pantulan multi-kolam. Example ini berdiri sendiri dan bukan salinan template.
 
 ## Struktur
 
@@ -35,10 +38,10 @@ Buka [`examples/iso-plane.html`](examples/iso-plane.html) untuk contoh plane iso
   - `script-catalog.md`: katalog kepemilikan skrip terbaru.
   - `atmosphere-filters.md`: panduan warna waktu (`pagi`, `siang`, `sore`, `malam`).
   - `tile-boundaries.md`: aturan batas resmi antar 5 tile.
-  - `reflection.md`: API pantulan objek statis dengan mask air, sektor sudut, dan distorsi noise.
+  - `reflection.md`: API pantulan objek statis dengan mask per kolam dan distorsi noise.
   - `ui-standard.md`: standar UI terpadu (toolbar kaca gelap bawah + panel inspektor 5 tile kiri).
   - `image-to-procedural-guide.md`: panduan mengubah referensi gambar menjadi objek prosedural.
-- `templates/iso-terrain-engine.html`: shell HTML siap pakai dengan inspektor 5 tile, pengacakan noise deterministik (`rng(seed)`), dan warna nativ tunggal (`THEME`) untuk filter `pagi`/`siang`/`sore`/`malam`.
+- `templates/iso-terrain-engine.html`: engine/editor HTML siap pakai dengan inspektor 5 tile, pengacakan noise deterministik (`rng(seed)`), dan warna nativ tunggal (`THEME`) untuk filter `pagi`/`siang`/`sore`/`malam`.
 
 ## Catatan Perubahan
 
