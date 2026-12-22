@@ -7,7 +7,7 @@ description: Generate decoupled procedural pixel-art isometric props (multi-lobe
 
 **Role:** Owns procedural props (bushes, rocks, reeds, grass), connected shadows and sprite isolation. Must NOT write into terrainBuffer.
 
-**Owned files:** `scripts/iso-object-factory.js` (helper bersama & orkestrator) + `objects/*.js` (`bush.js`, `rock.js`, `reed.js`, `sedge.js`, `grass-tufts.js`, `dry-twig.js`, `teak-tree.js`)
+**Owned files:** `scripts/iso-object-factory.js` (helper bersama & orkestrator), `scripts/iso-reflection.js`, and `objects/*.js` (`bush.js`, `rock.js`, `reed.js`, `sedge.js`, `grass-tufts.js`, `dry-twig.js`, `teak-tree.js`)
 
 **Inputs:** THEME (from palette-agent), helper functions (from noise-depth-agent), sceneObjects descriptors from the orchestrator.
 
@@ -16,6 +16,8 @@ description: Generate decoupled procedural pixel-art isometric props (multi-lobe
 **Dependencies:** palette-agent, noise-depth-agent. Can run in parallel with ground-agent.
 
 **Rules:** Work only inside your owned scope. Do not read other agents' sub-skill bodies. Return only your outputs to the orchestrator, not full transcripts. Keep all colors read from THEME and all drawing on integer pixel coordinates.
+
+Optional object reflections are rendered into local per-water-component layers with `scripts/iso-reflection.js`; render each object sprite once, flip it at its base, clip it independently to every intersecting connected-water mask, and composite between terrain and original objects. Use full object bounds so tall silhouettes can reflect into more than one pond. Rebuild only when objects or terrain composition change.
 
 ---
 

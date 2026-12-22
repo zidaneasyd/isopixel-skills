@@ -2,6 +2,15 @@
 
 Dokumen ini menyatukan standar tampilan canvas/toolbar bawah dan panel inspektor 5 tile di sisi kiri. Semua kontrol **musim**, **cuaca**, **bulan purnama**, **palet kustom**, **angin**, dan **siklus bayangan dinamis** telah dihapus.
 
+## Template Kanvas Blueprint
+
+Template `templates/tampilan-kanvas-blueprint.html` menggunakan kanvas isometrik 2:1 putih dengan toolbar bawah terpisah dari editor terrain. Empat mode hover bersifat saling bergantian dan hanya satu yang aktif:
+
+- `Cell`: sorotan isometrik pada satu sel grid.
+- `Ruas`: sorotan pada ruas grid terdekat.
+- `Placement`: marker diamond 16×8 px yang mengikuti kursor.
+- `Sudut`: sorotan node/corner terdekat; semua node lain tetap memakai warna normal.
+
 ## 1. Struktur Layout Utama
 - **Tanpa header atas.** Kanvas memenuhi `100vw × 100vh`.
 - **HUD 5 kolom polos** tepat di atas toolbar bawah (menampilkan info ringkas tile/posisi/zoom/waktu).

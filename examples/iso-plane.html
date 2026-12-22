@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:,">
+  <title>Contoh Plane Isometrik - isopixel</title>
+  <style>
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body {
+      background: #181c18;
+      color: #f5f8f1;
+      font-family: Inter, system-ui, sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      image-rendering: pixelated;
+      cursor: grab;
+      touch-action: none;
+    }
+    canvas.dragging { cursor: grabbing; }
+    .toolbar {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 4px;
+      padding: 5px;
+      border: 1px solid rgba(255,255,255,.10);
+      border-radius: 14px;
+      background: rgba(22,28,24,.72);
+      backdrop-filter: blur(10px);
+    }
+    button {
+      min-width: 64px;
+      height: 36px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: rgba(245,248,241,.72);
+      cursor: pointer;
+      font: 600 12px/1 system-ui, sans-serif;
+    }
+    button:hover, button.active {
+      background: rgba(255,255,255,.14);
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="plane" aria-label="Contoh plane isometrik"></canvas>
+  <nav class="toolbar" aria-label="Waktu">
+    <button data-time="pagi">Pagi</button>
+    <button class="active" data-time="siang">Siang</button>
+    <button data-time="sore">Sore</button>
+    <button data-time="malam">Malam</button>
+  </nav>
+
+  <script type="module">
+    import { getBayerThreshold, getIsoDepth, hash2D, fbmNoise } from "../scripts/noise-and-dither.js";
+    import { createIsoGeometry, insideTopDiamond, isoTileToScreenTop } from "../scripts/iso-ground-builder.js";
+    import { drawConnectedShadow } from "../scripts/iso-object-factory.js";
+    import { sampleBoundaryAwareRgb } from "../scripts/iso-tile-boundaries.js";
+    import { buildIsoReflectionLayers } from "../scripts/iso-reflection.js";
+    import { sampleGrassRgb } from "../tiles/grass.js";
+    import { sampleCalmLakeRgb } from "../tiles/water.js";
+    import { drawReed } from "../objects/reed.js";
+    import { drawTeakTree } from "../objects/teak-tree.js";
+
+    const canvas = document.getElementById("plane");
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+
+    const TILE_W = 128;
+    const TILE_H = 64;
+    const COLS = 10;
+    const ROWS = 10;
+    const SIDE_HEIGHT = 10;
+    const WORLD_W = 1280;
+    const WORLD_H = 640;
+    const geom = createIsoGeometry({
+      worldW: WORLD_W,
+      worldH: WORLD_H,
+      tileW: TILE_W,
+      tileH: TILE_H,
+      cols: COLS,
+      rows: ROWS,
+      sideHeight: SIDE_HEIGHT
+    });
+    const BUFFER_H = WORLD_H + SIDE_HEIGHT;
+    const cx = geom.cx;
+    const PONDS = [
+      { cx: 610, cy: 324, rx: 82, ry: 68, seedX: 131, seedY: 47 },
+      { cx: 790, cy: 324, rx: 82, ry: 68, seedX: 373, seedY: 211 }
+    ];
+
+    const themes = {
+      pagi:  { background: "#b7c5af", filter: [1.12, 1.08, .92] },
+      siang: { background: "#8da17f", filter: [1.0, 1.0, 1.0] },
+      sore:  { background: "#bf9b72", filter: [1.10, .88, .76] },
+      malam: { background: "#203044", filter: [.48, .60, .82] }
+    };
+    const theme = {
+      ground: { light: [146, 174, 108], mid: [122, 152, 92], olive: [98, 128, 78], shade: [78, 104, 65] },
+      water: { foam: [198, 232, 238], shallow: [118, 182, 198], light: [86, 154, 174], mid: [60, 124, 148], deep: [42, 94, 120], abyss: [28, 66, 90] },
+      reed: { tip: [214, 204, 154], mid: [168, 174, 118], base: [116, 134, 84] },
+      reedPlume: {
+        hi: [240, 228, 225], mid: [217, 195, 188], core: [140, 98, 88],
+        headHi: [213, 206, 177], headMid: [190, 183, 149], headDark: [148, 143, 115]
+      },
+      dryGrass: {
+        light: [236, 218, 152], mid: [216, 196, 128], olive: [194, 174, 108],
+        shade: [170, 150, 92], straw: [248, 236, 184]
+      },
+      teak: {
+        H: [194, 218, 92], B: [158, 188, 66], M: [126, 158, 54], D: [96, 126, 44],
+        S: [70, 96, 34], T: [50, 72, 26], U: [34, 50, 18],
+        k: [166, 134, 96], b: [130, 102, 70], d: [94, 72, 48], e: [60, 44, 28]
+      },
+      sideLeft: { light: [134, 106, 78], dark: [112, 87, 63], rim: [86, 66, 48] },
+      sideRight: { light: [104, 81, 60], dark: [84, 65, 48], rim: [64, 49, 36] },
+      shadow: { reedDark: [36, 56, 34], reedDeep: [48, 72, 44] }
+    };
+
+    let time = "siang";
+    let zoom = 1;
+    let panX = 0;
+    let panY = 0;
+    let dragging = false;
+    let lastPointer = null;
+    let hover = null;
+    let dpr = 1;
+
+    function pondFieldAt(pond, x, y) {
+      const dx = (x - pond.cx) / pond.rx;
+      const dy = (y - pond.cy) / pond.ry;
+      const distance = Math.hypot(dx - dy * 0.10, dy + dx * 0.08);
+      const warp = (fbmNoise(x, y, 46, 3, pond.seedX, pond.seedY) - 0.5) * 0.18
+        + (fbmNoise(x, y, 19, 2, pond.seedY + 173, pond.seedX + 251) - 0.5) * 0.07;
+      return 1 - (distance + warp);
+    }
+
+    function pondField(x, y) {
+      return Math.max(...PONDS.map((pond) => pondFieldAt(pond, x, y)));
+    }
+
+    function mixRgb(a, b, amount) {
+      return a.map((value, i) => Math.round(value + (b[i] - value) * amount));
+    }
+
+    function insidePlane(x, y) {
+      return insideTopDiamond(geom, x, y);
+    }
+
+    function surfaceAt(x, y) {
+      if (!insidePlane(x, y)) return null;
+      return pondField(x, y) > 0 ? "water" : "grass";
+    }
+
+    function buildTerrainBuffer() {
+      const buffer = document.createElement("canvas");
+      buffer.width = WORLD_W;
+      buffer.height = BUFFER_H;
+      const bufferCtx = buffer.getContext("2d");
+      const image = bufferCtx.createImageData(WORLD_W, WORLD_H);
+      const data = image.data;
+      const samplers = {
+        sampleGrassRgb: (x, y, bayer) => sampleGrassRgb(geom, theme, x, y, bayer)
+      };
+
+      for (let y = geom.topY; y <= geom.botY; y++) {
+        for (let x = geom.leftX; x <= geom.rightX; x++) {
+          if (!insidePlane(x, y)) continue;
+          const field = pondField(x, y);
+          const bayer = getBayerThreshold(x, y);
+          const boundaryFields = { waterF: field, sandF: -1, soilF: -1, dryF: -1 };
+          const index = (y * WORLD_W + x) * 4;
+          let rgb;
+          if (field > 0.16) {
+            rgb = sampleCalmLakeRgb(geom, theme, x, y, bayer, -field);
+          } else if (field > -0.08) {
+            rgb = sampleBoundaryAwareRgb(theme, x, y, bayer, boundaryFields, samplers);
+            if (field > 0.08) {
+              const t = (field - 0.08) / 0.08;
+              const smoothT = t * t * (3 - 2 * t);
+              rgb = mixRgb(rgb, sampleCalmLakeRgb(geom, theme, x, y, bayer, -field), smoothT);
+            }
+          } else {
+            rgb = sampleGrassRgb(geom, theme, x, y, bayer);
+          }
+          data[index] = rgb[0];
+          data[index + 1] = rgb[1];
+          data[index + 2] = rgb[2];
+          data[index + 3] = 255;
+        }
+      }
+      bufferCtx.putImageData(image, 0, 0);
+      drawSideWall(bufferCtx, "left");
+      drawSideWall(bufferCtx, "right");
+      return buffer;
+    }
+
+    function drawSideWall(bufferCtx, side) {
+      const startX = side === "left" ? geom.leftX : geom.cx;
+      const endX = side === "left" ? geom.cx : geom.rightX;
+      const palette = side === "left" ? theme.sideLeft : theme.sideRight;
+      for (let x = startX; x < endX; x++) {
+        const t = side === "left"
+          ? (x + 0.5 - geom.leftX) / geom.halfW
+          : (x + 0.5 - geom.cx) / geom.halfW;
+        const edgeY = side === "left"
+          ? Math.floor(geom.midY + t * geom.halfH)
+          : Math.floor(geom.botY - t * geom.halfH);
+        const botY = edgeY + geom.sideHeight;
+        const surfaceY = Math.max(geom.topY, Math.min(geom.botY - 1, edgeY - 2));
+        const surface = surfaceAt(x, surfaceY);
+        const sideTheme = surface === "water"
+          ? (side === "left" ? theme.waterSideLeft : theme.waterSideRight) || palette
+          : palette;
+        for (let y = edgeY; y < botY; y++) {
+          if (y < 0 || y >= BUFFER_H) continue;
+          let color = sideTheme.rim;
+          if (y !== botY - 1) {
+            const vertical = (y - edgeY) / geom.sideHeight;
+            const grain = hash2D(x + (side === "left" ? 300 : 600), y + (side === "left" ? 120 : 240))
+              + (getBayerThreshold(x, y) - 0.5) * 0.18 - vertical * 0.16;
+            color = grain > (side === "left" ? 0.50 : 0.52) ? sideTheme.light : sideTheme.dark;
+          }
+          bufferCtx.fillStyle = `rgb(${color.join(",")})`;
+          bufferCtx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+
+    const timeBuffers = new WeakMap();
+
+    function bufferForTime(source, selectedTime) {
+      if (selectedTime === "siang") return source;
+      let cache = timeBuffers.get(source);
+      if (!cache) {
+        cache = new Map();
+        timeBuffers.set(source, cache);
+      }
+      const cached = cache.get(selectedTime);
+      if (cached) return cached;
+
+      const filter = themes[selectedTime].filter;
+      const buffer = document.createElement("canvas");
+      buffer.width = source.width;
+      buffer.height = source.height;
+      const bufferCtx = buffer.getContext("2d");
+      bufferCtx.drawImage(source, 0, 0);
+      const image = bufferCtx.getImageData(0, 0, source.width, source.height);
+      const data = image.data;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] === 0) continue;
+        data[i] = Math.min(255, Math.round(data[i] * filter[0]));
+        data[i + 1] = Math.min(255, Math.round(data[i + 1] * filter[1]));
+        data[i + 2] = Math.min(255, Math.round(data[i + 2] * filter[2]));
+      }
+      bufferCtx.putImageData(image, 0, 0);
+      cache.set(selectedTime, buffer);
+      return buffer;
+    }
+
+    function makeReedLocations() {
+      const plants = [];
+      const spacing = 23;
+      for (let gy = 0; gy < WORLD_H; gy += spacing) {
+        for (let gx = 0; gx < WORLD_W; gx += spacing) {
+          const seed = Math.floor(hash2D(gx + 271, gy + 911) * 0xffffffff) >>> 0;
+          const x = gx + Math.floor(hash2D(seed, 7) * spacing);
+          const y = gy + Math.floor(hash2D(seed, 13) * spacing);
+          const field = pondField(x, y);
+          if (field < -0.10 || field > -0.015 || !insidePlane(x, y)) continue;
+          if (hash2D(seed, 29) > 0.56) continue;
+          plants.push({ x, y, seed, depth: reedDepth(x, y) });
+        }
+      }
+      return plants.sort((a, b) => a.depth - b.depth);
+    }
+
+    function reedDepth(x, y) {
+      const col = (x - geom.cx) / geom.halfTW;
+      const row = (y - geom.topY) / geom.halfTH;
+      const tx = Math.floor((col + row) / 2);
+      const ty = Math.floor((row - col) / 2);
+      const top = isoTileToScreenTop(geom, tx, ty);
+      const localX = (x - top.x) / geom.halfTW;
+      const localY = (y - top.y) / geom.halfTH;
+      const u = (localY + localX) / 2;
+      const v = (localY - localX) / 2;
+      return getIsoDepth(tx, ty, u, v);
+    }
+
+    function drawReedAt(targetCtx, reed, withShadow) {
+      const options = {
+        isDry: false,
+        plumeChance: 0.78,
+        terrainAt: surfaceAt,
+        clipToDiamond: true
+      };
+      drawReed(
+        targetCtx,
+        geom,
+        theme,
+        reed.x,
+        reed.y,
+        24,
+        reed.seed,
+        options,
+        withShadow ? drawConnectedShadow : undefined
+      );
+    }
+
+    function drawReflectionSource(targetCtx, plant) {
+      if (plant.type === "teak") {
+        drawTeakTree(targetCtx, geom, theme, plant.x, plant.y, {
+          seed: plant.seed,
+          scale: plant.scale
+        }, { clipToDiamond: false });
+        return;
+      }
+      drawReedAt(targetCtx, plant, false);
+    }
+
+    function buildReedLayer() {
+      const layer = document.createElement("canvas");
+      layer.width = WORLD_W;
+      layer.height = BUFFER_H;
+      const layerCtx = layer.getContext("2d");
+      layerCtx.imageSmoothingEnabled = false;
+      for (const reed of reeds) drawReedAt(layerCtx, reed, true);
+      drawReflectionSource(layerCtx, tallPlant);
+      return layer;
+    }
+
+    const terrainBuffer = buildTerrainBuffer();
+    const reeds = makeReedLocations();
+    const tallPlant = { type: "teak", x: 700, y: 256, seed: 3197, scale: 0.92 };
+    const scenePlants = [...reeds, tallPlant];
+    const reedLayer = buildReedLayer();
+    const reflectionLayers = buildIsoReflectionLayers({
+      width: WORLD_W,
+      height: BUFFER_H,
+      surfaceAt,
+      objects: scenePlants,
+      getObjectBounds(plant) {
+        if (plant.type === "teak") {
+          return {
+            x: plant.x - 58,
+            y: plant.y - 220,
+            width: 116,
+            height: 220,
+            baseY: plant.y
+          };
+        }
+        return { x: plant.x - 14, y: plant.y - 32, width: 28, height: 32, baseY: plant.y };
+      },
+      drawObject: drawReflectionSource
+    });
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(innerWidth * dpr);
+      canvas.height = Math.round(innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      draw();
+    }
+
+    function draw() {
+      const viewW = innerWidth;
+      const viewH = innerHeight;
+      const fit = Math.min(viewW / (WORLD_W + 80), viewH / (BUFFER_H + 120));
+      const scale = fit * zoom;
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = themes[time].background;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      ctx.save();
+      ctx.translate(
+        Math.round(viewW / 2 + panX),
+        Math.round(viewH / 2 + panY)
+      );
+      ctx.scale(scale, scale);
+      ctx.translate(-Math.round(WORLD_W / 2), -Math.round(WORLD_H / 2));
+      ctx.drawImage(bufferForTime(terrainBuffer, time), 0, 0);
+      ctx.globalAlpha = 0.55;
+      for (const layer of reflectionLayers) {
+        ctx.drawImage(bufferForTime(layer.canvas, time), layer.x, layer.y);
+      }
+      ctx.globalAlpha = 1;
+      ctx.drawImage(bufferForTime(reedLayer, time), 0, 0);
+
+      if (hover) {
+        ctx.fillStyle = "rgba(255,255,255,.82)";
+        ctx.font = "14px system-ui, sans-serif";
+        ctx.fillText(surfaceAt(hover.x, hover.y) || "", hover.x + 8, hover.y - 8);
+      }
+
+      ctx.restore();
+    }
+
+    function pointerToWorld(event) {
+      const rect = canvas.getBoundingClientRect();
+      const viewX = event.clientX - rect.left;
+      const viewY = event.clientY - rect.top;
+      const fit = Math.min(innerWidth / (WORLD_W + 80), innerHeight / (BUFFER_H + 120));
+      const scale = fit * zoom;
+      const worldX = (viewX - innerWidth / 2 - panX) / scale + WORLD_W / 2;
+      const worldY = (viewY - innerHeight / 2 - panY) / scale + WORLD_H / 2;
+      return insidePlane(worldX, worldY) ? { x: worldX, y: worldY } : null;
+    }
+
+    canvas.addEventListener("pointerdown", (event) => {
+      dragging = true;
+      lastPointer = { x: event.clientX, y: event.clientY };
+      canvas.classList.add("dragging");
+      canvas.setPointerCapture(event.pointerId);
+    });
+
+    canvas.addEventListener("pointermove", (event) => {
+      if (dragging) {
+        panX += event.clientX - lastPointer.x;
+        panY += event.clientY - lastPointer.y;
+        lastPointer = { x: event.clientX, y: event.clientY };
+      } else {
+        hover = pointerToWorld(event);
+      }
+      draw();
+    });
+
+    canvas.addEventListener("pointerup", (event) => {
+      dragging = false;
+      canvas.classList.remove("dragging");
+      canvas.releasePointerCapture(event.pointerId);
+    });
+
+    canvas.addEventListener("pointerleave", () => {
+      if (!dragging) {
+        hover = null;
+        draw();
+      }
+    });
+
+    canvas.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      zoom = Math.max(.6, Math.min(2.5, zoom * (event.deltaY > 0 ? .9 : 1.1)));
+      draw();
+    }, { passive: false });
+
+    document.querySelectorAll("[data-time]").forEach((button) => {
+      button.addEventListener("click", () => {
+        time = button.dataset.time;
+        document.querySelectorAll("[data-time]").forEach((item) => item.classList.remove("active"));
+        button.classList.add("active");
+        draw();
+      });
+    });
+
+    addEventListener("resize", resize);
+    resize();
+  </script>
+</body>
+</html>

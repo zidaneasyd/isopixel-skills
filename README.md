@@ -8,6 +8,14 @@ Skill modular untuk membangun scene terrain isometrik pixel-art 2D HTML5 Canvas 
 - Bayangan statis (midday) berbasis permukaan dengan `SHADOW_KEYS` untuk 5 ground
 - Siklus & filter waktu `pagi`, `siang`, `sore`, `malam` (tanpa musim, cuaca, purnama, palet kustom, animasi angin, atau siklus bayangan dinamis)
 
+## Template dan Demo
+
+- [`templates/iso-terrain-engine.html`](templates/iso-terrain-engine.html) adalah template engine/editor lengkap untuk dikembangkan: inspektor komposisi 5 tile, seed noise, objek, kamera, dan filter waktu.
+- [`templates/tampilan-kanvas-blueprint.html`](templates/tampilan-kanvas-blueprint.html) adalah template kanvas isometrik 2:1 bergaya blueprint: latar putih, grid snap, node, pan/zoom, panel kaca terang, empat mode hover bergantian (cell, ruas, placement, sudut), dan hook `renderSceneLayer`.
+- [`examples/iso-plane.html`](examples/iso-plane.html) adalah demo fitur spesifik: dua kolam water organik, pantulan pohon jati tinggi yang terpotong ke tiap kolam, alang-alang, pan/zoom, dan filter waktu.
+
+Keduanya sengaja dipisah: gunakan template untuk memulai scene baru, dan example untuk mempelajari atau melihat pantulan multi-kolam. Example ini berdiri sendiri dan bukan salinan template.
+
 ## Struktur
 
 - `SKILL.md`: orkestrator utama (daftar agen, aturan arsitektur, alur dispatch & perakitan).
@@ -18,11 +26,11 @@ Skill modular untuk membangun scene terrain isometrik pixel-art 2D HTML5 Canvas 
   - `shadow-agent.md`: bayangan statis midday & `SHADOW_KEYS` 5 permukaan.
   - `object-agent.md`: `objectLayer`, penempatan bebas, dan katalog objek prosedural.
   - `camera-agent.md`: skala DPR, pan, zoom, dan hover.
-- `scripts/` (12 skrip):
+- `scripts/` (13 skrip):
   - `noise-and-dither.js`, `noise-coverage.js`
   - `iso-ground-builder.js`, `iso-tile-boundaries.js`, `iso-tile-catalog.js`
   - `iso-shadow-system.js`
-  - `iso-object-factory.js`, `iso-free-placement.js`
+  - `iso-object-factory.js`, `iso-free-placement.js`, `iso-reflection.js`
   - `iso-camera-controller.js`
   - `iso-atmosphere-filters.js`, `iso-time-cycle.js`, `iso-render-pipeline.js`
 - `tiles/` (5 file): `grass.js`, `dry.js`, `soil.js`, `sand.js`, `water.js`
@@ -31,9 +39,10 @@ Skill modular untuk membangun scene terrain isometrik pixel-art 2D HTML5 Canvas 
   - `script-catalog.md`: katalog kepemilikan skrip terbaru.
   - `atmosphere-filters.md`: panduan warna waktu (`pagi`, `siang`, `sore`, `malam`).
   - `tile-boundaries.md`: aturan batas resmi antar 5 tile.
+  - `reflection.md`: API pantulan objek statis dengan mask per kolam dan distorsi noise.
   - `ui-standard.md`: standar UI terpadu (toolbar kaca gelap bawah + panel inspektor 5 tile kiri).
   - `image-to-procedural-guide.md`: panduan mengubah referensi gambar menjadi objek prosedural.
-- `templates/iso-terrain-engine.html`: shell HTML siap pakai dengan inspektor 5 tile, pengacakan noise deterministik (`rng(seed)`), dan warna nativ tunggal (`THEME`) untuk filter `pagi`/`siang`/`sore`/`malam`.
+- `templates/iso-terrain-engine.html`: engine/editor HTML siap pakai dengan inspektor 5 tile, pengacakan noise deterministik (`rng(seed)`), dan warna nativ tunggal (`THEME`) untuk filter `pagi`/`siang`/`sore`/`malam`.
 
 ## Catatan Perubahan
 
