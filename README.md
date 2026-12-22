@@ -11,6 +11,7 @@ Skill modular untuk membangun scene terrain isometrik pixel-art 2D HTML5 Canvas 
 ## Template dan Demo
 
 - [`templates/iso-terrain-engine.html`](templates/iso-terrain-engine.html) adalah template engine/editor lengkap untuk dikembangkan: inspektor komposisi 5 tile, seed noise, objek, kamera, dan filter waktu.
+- [`templates/tampilan-kanvas-blueprint.html`](templates/tampilan-kanvas-blueprint.html) adalah template kanvas isometrik 2:1 bergaya blueprint: latar putih, grid snap, node, pan/zoom, panel kaca terang, empat mode hover bergantian (cell, ruas, placement, sudut), dan hook `renderSceneLayer`.
 - [`examples/iso-plane.html`](examples/iso-plane.html) adalah demo fitur spesifik: dua kolam water organik, pantulan pohon jati tinggi yang terpotong ke tiap kolam, alang-alang, pan/zoom, dan filter waktu.
 
 Keduanya sengaja dipisah: gunakan template untuk memulai scene baru, dan example untuk mempelajari atau melihat pantulan multi-kolam. Example ini berdiri sendiri dan bukan salinan template.

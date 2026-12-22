@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Template Kanvas Blueprint - isopixel</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --ink: #1f2421;
+      --muted: #5a645b;
+      --line: rgba(31, 36, 33, 0.12);
+      --glass: rgba(255, 255, 255, 0.78);
+      --glass-strong: rgba(255, 255, 255, 0.90);
+      --hover: rgba(31, 36, 33, 0.08);
+      --active: rgba(31, 36, 33, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--ink);
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      user-select: none; -webkit-font-smoothing: antialiased;
+    }
+
+    canvas#view {
+      position: fixed; inset: 0; width: 100vw; height: 100vh; display: block;
+      cursor: crosshair; image-rendering: pixelated; image-rendering: crisp-edges;
+      touch-action: none;
+    }
+    canvas#view.pan-mode { cursor: grab; }
+    canvas#view.dragging { cursor: grabbing; }
+
+    /* Panel kiri glass terang (gaya isopixel, teks gelap) */
+    .panel {
+      position: fixed; left: 14px; top: 14px; transform: none;
+      width: 228px; padding: 12px 13px;
+      border-radius: 14px;
+      background: var(--glass);
+      border: 1px solid var(--line);
+      backdrop-filter: blur(10px) saturate(1.1);
+      -webkit-backdrop-filter: blur(10px) saturate(1.1);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.07);
+      display: grid; gap: 9px; z-index: 10; font-size: 11px;
+    }
+    .p-head {
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--line); padding-bottom: 6px;
+      font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em;
+      text-transform: uppercase; color: var(--ink);
+    }
+    .p-head span:last-child {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--muted); font-weight: 600;
+    }
+    .group { display: grid; gap: 5px; }
+    .lbl {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 10px; font-weight: 600; color: var(--muted);
+    }
+    .lbl strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+    .bgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+    .pbtn {
+      appearance: none; border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.6); color: var(--ink);
+      font: inherit; font-size: 10.5px; font-weight: 500;
+      padding: 5px 6px; border-radius: 8px; cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+      white-space: nowrap;
+    }
+    .pbtn:hover { background: var(--hover); }
+    .pbtn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+    .panel input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 2px; border-radius: 999px;
+      background: rgba(31, 36, 33, 0.16); outline: none; cursor: pointer;
+    }
+    .panel input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 11px; height: 11px; border-radius: 50%;
+      background: var(--ink); border: 1.5px solid #fff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22); cursor: pointer;
+    }
+    .panel input[type="range"]::-moz-range-thumb {
+      width: 11px; height: 11px; border-radius: 50%;
+      background: var(--ink); border: 1.5px solid #fff; cursor: pointer;
+    }
+
+    .trow {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 10.5px; color: var(--ink); cursor: pointer;
+    }
+    .trow input { accent-color: var(--ink); cursor: pointer; }
+
+    /* HUD 5 kolom polos tepat di atas toolbar bawah */
+    .hud {
+      position: fixed; z-index: 6; left: 50%; bottom: 68px; transform: translateX(-50%);
+      display: grid; grid-template-columns: repeat(5, auto); column-gap: 18px;
+      align-items: center; justify-content: center;
+      pointer-events: none; white-space: nowrap;
+      font-size: 10px; color: var(--muted);
+    }
+    .hud .stat { display: inline-flex; align-items: center; gap: 5px; }
+    .hud strong {
+      color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums;
+    }
+
+    /* Toolbar kaca bawah */
+    .bar {
+      position: fixed; z-index: 7; left: 50%; bottom: 16px; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 2px;
+      width: max-content; max-width: calc(100vw - 24px);
+      padding: 4px; overflow-x: auto; scrollbar-width: none;
+      border: 1px solid var(--line); border-radius: 14px;
+      background: var(--glass);
+      -webkit-backdrop-filter: blur(10px) saturate(1.1);
+      backdrop-filter: blur(10px) saturate(1.1);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+    }
+    .bar::-webkit-scrollbar { display: none; }
+    .bar-group { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+    .bar button {
+      appearance: none; display: grid; place-items: center;
+      width: 34px; height: 34px; flex: 0 0 34px;
+      border: 0; border-radius: 10px; background: transparent;
+      color: var(--ink); cursor: pointer;
+      transition: background-color 140ms ease;
+    }
+    .bar button:hover { background: var(--hover); }
+    .bar button.active, .bar button.on { background: var(--active); }
+    .bar button svg {
+      width: 17px; height: 17px; fill: none; stroke: currentColor;
+      stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .bar .sep {
+      width: 1px; height: 20px; margin: 0 4px;
+      background: var(--line); flex: 0 0 1px;
+    }
+    .bar button.hover-mode.active { background: var(--ink); color: #fff; }
+    .bar .zoom-val {
+      min-width: 44px; text-align: center;
+      font-size: 10.5px; font-weight: 700; color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 720px) {
+      .panel { top: 8px; left: 8px; transform: none; width: 192px; padding: 9px 10px; }
+      .hud { bottom: 60px; column-gap: 10px; font-size: 9px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <aside class="panel" aria-label="Panel blueprint">
+    <div class="p-head">
+      <span>isopixel · Blueprint</span>
+      <span id="gridBadge">5×5</span>
+    </div>
+
+    <div class="group">
+      <div class="lbl"><span>Jumlah Sel Grid</span><strong id="valGridN">5×5</strong></div>
+      <input id="slGridN" type="range" min="5" max="25" step="2" value="5" />
+    </div>
+
+    <div class="group">
+      <div class="lbl"><span>Lebar Setengah Sel</span><strong id="valSpan">48 px</strong></div>
+      <input id="slSpan" type="range" min="16" max="64" step="2" value="48" />
+    </div>
+
+  </aside>
+
+  <div class="hud" aria-label="Status viewport">
+    <div class="stat">Grid <strong id="statGrid">5×5</strong></div>
+    <div class="stat">Zoom <strong id="statZoom">200%</strong></div>
+    <div class="stat">Pan <strong id="statPan">0, 0</strong></div>
+    <div class="stat">Kursor <strong id="statCursor">0, 0</strong></div>
+    <div class="stat">Node <strong id="statNode">—</strong></div>
+  </div>
+
+  <nav class="bar" role="toolbar" aria-label="Kontrol kanvas">
+    <div class="bar-group">
+      <button id="tbPointer" class="active" title="Pointer / Kursor" aria-label="Pointer / Kursor">
+        <svg viewBox="0 0 24 24"><path d="M5 3l14 11-7 1-3 6z"/></svg>
+      </button>
+      <button id="tbPan" title="Pan / Geser" aria-label="Pan / Geser">
+        <svg viewBox="0 0 24 24"><path d="M8 11V5a2 2 0 0 1 4 0v5-7a2 2 0 0 1 4 0v8-5a2 2 0 0 1 4 0v8c0 4-2 7-6 7h-2c-2 0-3-1-4-2l-4-5a2 2 0 0 1 3-3z"/></svg>
+      </button>
+    </div>
+    <span class="sep"></span>
+    <div class="bar-group">
+      <button id="tbGrid" class="on" title="Toggle Grid Snap">
+        <svg viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
+      </button>
+      <button id="tbNodes" class="on" title="Toggle Titik Node">
+        <svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+      </button>
+      <button id="tbAxes" title="Toggle Sumbu Asal">
+        <svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg>
+      </button>
+    </div>
+    <span class="sep"></span>
+    <div class="bar-group" aria-label="Mode hover">
+      <button id="hoverCell" class="hover-mode active" title="Hover: Cell" aria-label="Hover cell">
+        <svg viewBox="0 0 24 24"><path d="M12 2 22 7.5 12 13 2 7.5 12 2Z"/><path d="M2 7.5V16.5L12 22V13M22 7.5V16.5L12 22"/></svg>
+      </button>
+      <button id="hoverSegment" class="hover-mode" title="Hover: Ruas" aria-label="Hover ruas">
+        <svg viewBox="0 0 24 24"><path d="M3 18 12 3M12 3l9 15M3 18h18"/></svg>
+      </button>
+      <button id="hoverPlacement" class="hover-mode" title="Hover: Placement 16×8 px" aria-label="Hover placement">
+        <svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 8 9 5 9-5"/></svg>
+      </button>
+      <button id="hoverCorner" class="hover-mode" title="Hover: Sudut" aria-label="Hover sudut" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M5 19V5h14"/><circle cx="5" cy="19" r="2.2"/><circle cx="5" cy="5" r="1.6"/><circle cx="19" cy="5" r="1.6"/></svg>
+      </button>
+    </div>
+    <span class="sep"></span>
+    <div class="bar-group">
+      <button id="tbZoomOut" title="Zoom out">
+        <svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
+      </button>
+      <span class="zoom-val" id="zoomVal">200%</span>
+      <button id="tbZoomIn" title="Zoom in">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button id="tbReset" title="Reset kamera & tampilan">
+        <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    // ────────── State & Kamera Blueprint ──────────
+    const minZoom = 0.5;
+    const maxZoom = 5.0;
+
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let zoom = 2.0;
+    let panX = 0;
+    let panY = 0;
+    let isPanning = false;
+    let spaceDown = false;
+    let lastX = 0;
+    let lastY = 0;
+
+    const state = {
+      mode: "select", // "select" | "pan"
+      gridN: 5,
+      halfSpan: 48,
+      showGrid: true,
+      showNodes: true,
+      showAxes: false,
+      hoverWorld: null,
+      hoverScreen: null,
+      hoverNode: null,
+      hoverMode: "cell",
+      hoverCell: null,
+      hoverSegment: null
+    };
+
+    const canvas = document.getElementById("view");
+    const ctx = canvas.getContext("2d");
+
+    // ────────── Konversi Koordinat Isometrik 2:1 ──────────
+    function nodeToWorld(gx, gy) {
+      return {
+        x: Math.round((gx - gy) * state.halfSpan),
+        y: Math.round((gx + gy) * state.halfSpan * 0.5)
+      };
+    }
+
+    function worldToScreen(wx, wy) {
+      return {
+        x: Math.round(panX) + wx * zoom,
+        y: Math.round(panY) + wy * zoom
+      };
+    }
+
+    function screenToWorld(sx, sy) {
+      return {
+        x: (sx - panX) / zoom,
+        y: (sy - panY) / zoom
+      };
+    }
+
+    function findNearestNode(pt, maxDist = 14) {
+      let best = null;
+      let bestDist = maxDist;
+      for (let gy = 0; gy <= state.gridN; gy++) {
+        for (let gx = 0; gx <= state.gridN; gx++) {
+          const w = nodeToWorld(gx, gy);
+          const d = Math.hypot(pt.x - w.x, pt.y - w.y);
+          if (d < bestDist) {
+            bestDist = d;
+            best = { gx, gy, wx: w.x, wy: w.y };
+          }
+        }
+      }
+      return best;
+    }
+
+    function worldToGrid(wx, wy) {
+      const u = wx / state.halfSpan;
+      const v = (2 * wy) / state.halfSpan;
+      return { gx: (u + v) * 0.5, gy: (v - u) * 0.5 };
+    }
+
+    function getHoverCell(pt) {
+      const g = worldToGrid(pt.x, pt.y);
+      const gx = Math.floor(g.gx);
+      const gy = Math.floor(g.gy);
+      if (gx < 0 || gy < 0 || gx >= state.gridN || gy >= state.gridN) return null;
+      return { gx, gy, localX: g.gx - gx, localY: g.gy - gy };
+    }
+
+    function getHoverSegment(cell) {
+      if (!cell) return null;
+      const { gx, gy, localX, localY } = cell;
+      // Distance to the four cell edges in grid coordinates.
+      const edges = [
+        { d: localX, a: nodeToWorld(gx, gy), b: nodeToWorld(gx, gy + 1), axis: "green" },
+        { d: 1 - localX, a: nodeToWorld(gx + 1, gy), b: nodeToWorld(gx + 1, gy + 1), axis: "green" },
+        { d: localY, a: nodeToWorld(gx, gy), b: nodeToWorld(gx + 1, gy), axis: "red" },
+        { d: 1 - localY, a: nodeToWorld(gx, gy + 1), b: nodeToWorld(gx + 1, gy + 1), axis: "red" }
+      ];
+      const edge = edges.reduce((best, item) => item.d < best.d ? item : best);
+      // Keep the active edge within a narrow, zoom-independent screen threshold.
+      return edge.d * state.halfSpan * zoom <= 7 ? edge : null;
+    }
+
+    function centerPlane() {
+      // Pusat bounding box plane tepat di pusat viewport.
+      const gridMidY = state.gridN * state.halfSpan * 0.5;
+      panX = Math.round(viewW * 0.5);
+      panY = Math.round(viewH * 0.5 - gridMidY * zoom);
+      updateZoomLabel();
+    }
+
+    function fitCamera() {
+      zoom = viewW > 720 ? 2.0 : 1.4;
+      centerPlane();
+    }
+
+    function updateZoomLabel() {
+      const pct = `${Math.round(zoom * 100)}%`;
+      document.getElementById("zoomVal").textContent = pct;
+      document.getElementById("statZoom").textContent = pct;
+    }
+
+    function updateHud() {
+      const sizeTxt = `${state.gridN} × ${state.gridN} cell`;
+      document.getElementById("gridBadge").textContent = sizeTxt;
+      document.getElementById("valGridN").textContent = sizeTxt;
+      document.getElementById("valSpan").textContent = `${state.halfSpan} px`;
+      document.getElementById("statGrid").textContent = sizeTxt;
+      document.getElementById("statPan").textContent = `${Math.round(panX)}, ${Math.round(panY)}`;
+      document.getElementById("statCursor").textContent = state.hoverWorld
+        ? `${Math.round(state.hoverWorld.x)}, ${Math.round(state.hoverWorld.y)}`
+        : "0, 0";
+      document.getElementById("statNode").textContent = state.hoverNode
+        ? `${state.hoverNode.gx}, ${state.hoverNode.gy}`
+        : "—";
+    }
+
+    // ────────── Hook Layer Masa Depan (Kosong) ──────────
+    function renderSceneLayer(_ctx) {
+      // Titik kait untuk menggambar tile, garis, atau modul lain nanti.
+      // Sengaja dikosongkan pada template tampilan murni.
+    }
+
+    // ────────── Render Utama Kanvas ──────────
+    function render() {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.setTransform(
+        dpr * zoom, 0, 0, dpr * zoom,
+        dpr * Math.round(panX),
+        dpr * Math.round(panY)
+      );
+      ctx.imageSmoothingEnabled = false;
+
+      // 1. Grid isometrik 2:1
+      if (state.showGrid) {
+        // Satu stroke untuk seluruh jaringan: tiap ruas dibuat sekali,
+        // sehingga persilangan tidak menumpuk akibat stroke berulang.
+        ctx.strokeStyle = "#e6e9e4";
+        ctx.lineWidth = 1 / zoom;
+        ctx.lineCap = "butt";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        for (let i = 0; i <= state.gridN; i++) {
+          const a = nodeToWorld(i, 0);
+          const b = nodeToWorld(i, state.gridN);
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+
+          const c = nodeToWorld(0, i);
+          const d = nodeToWorld(state.gridN, i);
+          ctx.moveTo(c.x, c.y);
+          ctx.lineTo(d.x, d.y);
+        }
+        ctx.stroke();
+      }
+
+      // 2. Sumbu asal (0,0)
+      if (state.showAxes) {
+        const o = nodeToWorld(0, 0);
+        const axX = nodeToWorld(state.gridN, 0);
+        const axY = nodeToWorld(0, state.gridN);
+        ctx.lineWidth = 1.5 / zoom;
+
+        ctx.strokeStyle = "rgba(190, 82, 72, 0.55)";
+        ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(axX.x, axX.y); ctx.stroke();
+
+        ctx.strokeStyle = "rgba(62, 128, 76, 0.55)";
+        ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(axY.x, axY.y); ctx.stroke();
+      }
+
+      // 3. Layer konten eksternal (hook)
+      renderSceneLayer(ctx);
+
+      // 4. Sorotan hover: cell, ruas pembatas, atau placement 16×8 px.
+      if (state.hoverCell && state.hoverMode === "cell") {
+        const { gx, gy } = state.hoverCell;
+        const p0 = nodeToWorld(gx, gy);
+        const p1 = nodeToWorld(gx + 1, gy);
+        const p2 = nodeToWorld(gx + 1, gy + 1);
+        const p3 = nodeToWorld(gx, gy + 1);
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y); ctx.closePath();
+        ctx.fillStyle = "rgba(72, 86, 76, 0.13)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(72, 86, 76, 0.55)";
+        ctx.lineWidth = 1 / zoom;
+        ctx.stroke();
+      } else if (state.hoverSegment && state.hoverMode === "segment") {
+        const edge = state.hoverSegment;
+        ctx.beginPath();
+        ctx.moveTo(edge.a.x, edge.a.y);
+        ctx.lineTo(edge.b.x, edge.b.y);
+        ctx.strokeStyle = edge.axis === "red" ? "#be5248" : "#3e804c";
+        ctx.lineWidth = 2.25 / zoom;
+        ctx.lineCap = "round";
+        ctx.stroke();
+      }
+
+      // 5. Titik node & sorotan hover
+      if (state.showNodes) {
+        for (let gy = 0; gy <= state.gridN; gy++) {
+          for (let gx = 0; gx <= state.gridN; gx++) {
+            const w = nodeToWorld(gx, gy);
+            const isHover = state.hoverMode === "corner" && state.hoverNode &&
+              state.hoverNode.gx === gx && state.hoverNode.gy === gy;
+            const isOrigin = gx === 0 && gy === 0;
+            ctx.fillStyle = isHover ? "#1f2421" : (isOrigin ? "#5a645b" : "#bcc4b9");
+            ctx.beginPath();
+            ctx.arc(w.x, w.y, (isHover ? 3.8 : (isOrigin ? 3.0 : 2.2)) / zoom, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      ctx.restore();
+
+      // Placement marker is world-space: pointer-following and scaled by zoom.
+      if (state.hoverWorld && state.hoverMode === "placement") {
+        const wx = state.hoverWorld.x;
+        const wy = state.hoverWorld.y;
+        ctx.save();
+        ctx.setTransform(
+          dpr * zoom, 0, 0, dpr * zoom,
+          dpr * Math.round(panX),
+          dpr * Math.round(panY)
+        );
+        ctx.beginPath();
+        ctx.moveTo(wx, wy - 4);
+        ctx.lineTo(wx + 8, wy);
+        ctx.lineTo(wx, wy + 4);
+        ctx.lineTo(wx - 8, wy);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(125, 130, 126, 0.34)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(90, 96, 91, 0.82)";
+        ctx.lineWidth = 1 / zoom;
+        ctx.stroke();
+        ctx.restore();
+      }
+      updateHud();
+    }
+
+    // ────────── Interaksi Pan & Zoom ──────────
+    function zoomBy(factor) {
+      const sx = viewW * 0.5;
+      const sy = viewH * 0.5;
+      const nextZoom = Math.min(maxZoom, Math.max(minZoom, zoom * factor));
+      if (nextZoom === zoom) return;
+      const wx = (sx - panX) / zoom;
+      const wy = (sy - panY) / zoom;
+      zoom = nextZoom;
+      panX = sx - wx * zoom;
+      panY = sy - wy * zoom;
+      updateZoomLabel();
+      render();
+    }
+
+    canvas.addEventListener("mousedown", (e) => {
+      if (e.button === 1 || e.button === 2 || spaceDown || state.mode === "pan") {
+        e.preventDefault();
+        isPanning = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        canvas.classList.add("dragging");
+      }
+    });
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    window.addEventListener("mousemove", (e) => {
+      if (isPanning) {
+        panX += e.clientX - lastX;
+        panY += e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        render();
+        return;
+      }
+      if (e.target !== canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      state.hoverScreen = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      const pt = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+      state.hoverWorld = { x: pt.x, y: pt.y };
+      state.hoverNode = findNearestNode(pt);
+      state.hoverCell = getHoverCell(pt);
+      state.hoverSegment = getHoverSegment(state.hoverCell);
+      render();
+    });
+
+    canvas.addEventListener("mouseleave", () => {
+      state.hoverScreen = null;
+      state.hoverWorld = null;
+      state.hoverNode = null;
+      state.hoverCell = null;
+      state.hoverSegment = null;
+      render();
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (isPanning) {
+        isPanning = false;
+        canvas.classList.remove("dragging");
+      }
+    });
+
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const nextZoom = Math.min(maxZoom, Math.max(minZoom, zoom * Math.exp(-e.deltaY * 0.0015)));
+      if (nextZoom === zoom) return;
+      const wx = (e.clientX - panX) / zoom;
+      const wy = (e.clientY - panY) / zoom;
+      zoom = nextZoom;
+      panX = e.clientX - wx * zoom;
+      panY = e.clientY - wy * zoom;
+      updateZoomLabel();
+      render();
+    }, { passive: false });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space") {
+        spaceDown = true;
+        canvas.classList.add("pan-mode");
+      }
+    });
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "Space") {
+        spaceDown = false;
+        canvas.classList.toggle("pan-mode", state.mode === "pan");
+      }
+    });
+
+    // ────────── Binding UI ──────────
+    function setMode(mode) {
+      state.mode = mode;
+      document.getElementById("tbPointer").classList.toggle("active", mode === "select");
+      document.getElementById("tbPan").classList.toggle("active", mode === "pan");
+      canvas.classList.toggle("pan-mode", mode === "pan" || spaceDown);
+    }
+    document.getElementById("tbPointer").addEventListener("click", () => setMode("select"));
+    document.getElementById("tbPan").addEventListener("click", () => setMode("pan"));
+
+    function setHoverMode(mode) {
+      state.hoverMode = mode;
+      document.getElementById("hoverCell").classList.toggle("active", mode === "cell");
+      document.getElementById("hoverSegment").classList.toggle("active", mode === "segment");
+      document.getElementById("hoverPlacement").classList.toggle("active", mode === "placement");
+      document.getElementById("hoverCorner").classList.toggle("active", mode === "corner");
+      document.getElementById("hoverCorner").setAttribute("aria-pressed", String(mode === "corner"));
+      render();
+    }
+    document.getElementById("hoverCell").addEventListener("click", () => setHoverMode("cell"));
+    document.getElementById("hoverSegment").addEventListener("click", () => setHoverMode("segment"));
+    document.getElementById("hoverPlacement").addEventListener("click", () => setHoverMode("placement"));
+
+    document.getElementById("hoverCorner").addEventListener("click", () => setHoverMode("corner"));
+
+    document.getElementById("slGridN").addEventListener("input", (e) => {
+      state.gridN = Number(e.target.value);
+      centerPlane();
+      render();
+    });
+    document.getElementById("slSpan").addEventListener("input", (e) => {
+      state.halfSpan = Number(e.target.value);
+      centerPlane();
+      render();
+    });
+
+    function syncToggles() {
+      document.getElementById("tbGrid").classList.toggle("on", state.showGrid);
+      document.getElementById("tbNodes").classList.toggle("on", state.showNodes);
+      document.getElementById("tbAxes").classList.toggle("on", state.showAxes);
+    }
+
+
+    document.getElementById("tbGrid").addEventListener("click", () => { state.showGrid = !state.showGrid; syncToggles(); render(); });
+    document.getElementById("tbNodes").addEventListener("click", () => { state.showNodes = !state.showNodes; syncToggles(); render(); });
+    document.getElementById("tbAxes").addEventListener("click", () => { state.showAxes = !state.showAxes; syncToggles(); render(); });
+
+    document.getElementById("tbZoomIn").addEventListener("click", () => zoomBy(1.25));
+    document.getElementById("tbZoomOut").addEventListener("click", () => zoomBy(0.8));
+    document.getElementById("tbReset").addEventListener("click", () => { fitCamera(); render(); });
+
+    function resize() {
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(viewW * dpr);
+      canvas.height = Math.round(viewH * dpr);
+      fitCamera();
+      render();
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+  </script>
+</body>
+</html>
+
