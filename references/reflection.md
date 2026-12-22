@@ -3,7 +3,7 @@
 `scripts/iso-reflection.js` merender pantulan objek secara statis pada layer terpisah dari `terrainBuffer` dan `objectLayer`. Skrip menerima sampler permukaan aktif, daftar objek dengan posisi akar `(x, y)`, dan callback gambar objek; mask water dibuat otomatis.
 
 ```js
-import { buildIsoReflectionLayer } from "../scripts/iso-reflection.js";
+import { buildIsoReflectionLayers } from "../scripts/iso-reflection.js";
 
 const reflectionLayers = buildIsoReflectionLayers({
   width: geom.worldW,
