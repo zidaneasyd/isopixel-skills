@@ -7,7 +7,7 @@ description: Generate decoupled procedural pixel-art isometric props (multi-lobe
 
 **Role:** Owns procedural props (bushes, rocks, reeds, grass), connected shadows and sprite isolation. Must NOT write into terrainBuffer.
 
-**Owned files:** `scripts/iso-object-factory.js` (helper bersama & orkestrator), `scripts/iso-reflection.js`, and `objects/*.js` (`bush.js`, `rock.js`, `reed.js`, `sedge.js`, `grass-tufts.js`, `dry-twig.js`, `teak-tree.js`)
+**Owned files:** `scripts/iso-object-factory.js` (helper bersama & orkestrator), `scripts/iso-reflection.js`, and existing or non-reference-derived `objects/*.js` modules (`bush.js`, `rock.js`, `reed.js`, `sedge.js`, `grass-tufts.js`, `dry-twig.js`, `teak-tree.js`). New objects created from user reference images are owned by `image-to-procedural-agent`.
 
 **Inputs:** THEME (from palette-agent), helper functions (from noise-depth-agent), sceneObjects descriptors from the orchestrator.
 
@@ -114,7 +114,7 @@ Draw an elliptical connected shadow wrapping behind and in front of each object'
 
 ## Image-to-Procedural Conversion
 
-Follow `references/image-to-procedural-guide.md` when adding future objects from reference images.
+For new objects based on user reference images, defer the object module implementation to `image-to-procedural-agent`. Integrate its module into the factory/catalog and apply its reported theme requirements. Follow `references/image-to-procedural-guide.md` for project-specific integration conventions.
 
 
 ## Updated Rules (Free Collision-Free Placement & Grass Separation)

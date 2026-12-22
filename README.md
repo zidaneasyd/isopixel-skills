@@ -19,12 +19,13 @@ Keduanya sengaja dipisah: gunakan template untuk memulai scene baru, dan example
 ## Struktur
 
 - `SKILL.md`: orkestrator utama (daftar agen, aturan arsitektur, alur dispatch & perakitan).
-- `agents/` (6 agen):
+- `agents/` (7 agen):
   - `palette-agent.md`: `THEME` nativ tunggal, dirty-flag pipeline, dan filter waktu.
   - `noise-depth-agent.md`: hash, fBm noise, dithering Bayer, urutan kedalaman, dan cakupan 5 tile = 100%.
   - `ground-agent.md`: `terrainBuffer`, geometri diamond, 5 tile, batas organik, dan sisi elevasi.
   - `shadow-agent.md`: bayangan statis midday & `SHADOW_KEYS` 5 permukaan.
   - `object-agent.md`: `objectLayer`, penempatan bebas, dan katalog objek prosedural.
+  - `image-to-procedural-agent.md`: mengubah gambar referensi menjadi modul objek pixel-art prosedural.
   - `camera-agent.md`: skala DPR, pan, zoom, dan hover.
 - `scripts/` (13 skrip):
   - `noise-and-dither.js`, `noise-coverage.js`

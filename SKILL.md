@@ -1,6 +1,6 @@
 ---
 name: isopixel
-description: Build modular isometric pixel-art 2D HTML5 Canvas terrain scenes by orchestrating separate specialist agents (palette, noise/depth, ground, shadow, objects, camera) that each own one layer and return only their outputs, then assembling them into one runnable HTML file. Use when the user asks to create or modify an isometric pixel-art diorama, tile grid, or terrain scene with configurable tiles, noise, objects, static shadows, optional angular water reflections, and time-of-day (pagi/siang/sore/malam).
+description: Build modular isometric pixel-art 2D HTML5 Canvas terrain scenes by orchestrating separate specialist agents (palette, noise/depth, ground, shadow, objects, camera, and reference-image-to-procedural assets) that each own one layer and return only their outputs, then assembling them into one runnable HTML file. Use when the user asks to create or modify an isometric pixel-art diorama, tile grid, terrain scene, or procedural asset from a reference image.
 ---
 
 # isopixel — Isometric Pixel-Art Terrain Builder (Multi-Agent)
@@ -16,6 +16,7 @@ This skill is an **orchestrator**. It dispatches small, independent agents, each
 | `agents/ground-agent.md` | `terrainBuffer`: diamond geometry, 5 tile types (`tiles/`), organic boundaries, side walls (`scripts/iso-ground-builder.js`, `scripts/iso-tile-boundaries.js`, `scripts/iso-tile-catalog.js`, `references/tile-boundaries.md`) | palette, noise-depth |
 | `agents/shadow-agent.md` | static midday surface-aware shadow accumulator & `SHADOW_KEYS` for 5 surfaces (`scripts/iso-shadow-system.js`) | palette, noise-depth, ground |
 | `agents/object-agent.md` | `objectLayer`, free collision-free placement (`scripts/iso-free-placement.js`), sprites (`scripts/iso-object-factory.js`), reflections (`scripts/iso-reflection.js`), & modular catalog in `objects/` | palette, noise-depth, ground, shadow |
+| `agents/image-to-procedural-agent.md` | reference analysis and new procedural pixel-art object modules in `objects/` | palette, noise-depth, object-agent |
 | `agents/camera-agent.md` | DPR scaling, pan, zoom, hover (`scripts/iso-camera-controller.js`) | noise-depth (optional) |
 | `scripts/iso-time-cycle.js` | 24-hour continuous time-of-day cycle (`pagi`, `siang`, `sore`, `malam`) — color/clock only, **no dynamic shadow cycle** | palette |
 
@@ -36,18 +37,20 @@ This skill is an **orchestrator**. It dispatches small, independent agents, each
 
 - **Wave 1 (parallel):** `palette-agent`, `noise-depth-agent`
 - **Wave 2 (parallel):** `ground-agent`, `shadow-agent`, `object-agent`, `camera-agent`
-- **Wave 3 (sequential):** assembly by the orchestrator using `templates/iso-terrain-engine.html`
+- **Wave 3 (conditional, sequential):** `image-to-procedural-agent` after `object-agent` when creating an asset from a reference image.
+- **Wave 4 (sequential):** assembly by the orchestrator using `templates/iso-terrain-engine.html`
 
-## Assembly (Wave 3)
+## Assembly (Wave 4)
 
 1. Insert the native `THEME` object from `palette-agent`.
 2. Insert helpers from `noise-depth-agent` (`noise-and-dither.js`, `noise-coverage.js`).
 3. Insert `createIsoGeometry`, `buildTerrainBuffer`, tile catalog, and boundary helpers from `ground-agent`.
 4. Insert static midday shadows and `SHADOW_KEYS` from `shadow-agent` (`iso-shadow-system.js`).
 5. Insert `buildObjectLayer` / `renderObjectToSprite` and free placement from `object-agent`.
-6. Pass the active terrain surface sampler and full object bounds to `scripts/iso-reflection.js`; let it split connected water into local masks and composite reflected layers above terrain and below original objects.
-7. Insert `createCameraController` from `camera-agent` and attach to the canvas.
-8. Wire time-of-day filter/clock (`iso-atmosphere-filters.js`, `iso-time-cycle.js`) and emit one self-contained HTML file.
+6. If dispatched, integrate the new object module from `image-to-procedural-agent` using its reported theme keys and registration requirements.
+7. Pass the active terrain surface sampler and full object bounds to `scripts/iso-reflection.js`; let it split connected water into local masks and composite reflected layers above terrain and below original objects.
+8. Insert `createCameraController` from `camera-agent` and attach to the canvas.
+9. Wire time-of-day filter/clock (`iso-atmosphere-filters.js`, `iso-time-cycle.js`) and emit one self-contained HTML file.
 
 ## Verification Checklist
 
@@ -58,10 +61,13 @@ This skill is an **orchestrator**. It dispatches small, independent agents, each
 - Static midday shadows match all 5 surface keys via `SHADOW_KEYS`.
 - Reflections derive per-pond masks from the active surface sampler, clip tall-object reflections independently into each touched pond, and never write reflected pixels to non-water tiles.
 - Only `pagi`, `siang`, `sore`, `malam` time controls exist (no season, weather, purnama, custom palette, wind animation, or dynamic shadow cycle).
+- Reference-derived objects preserve their defining silhouette, use bounded deterministic variation, and render correctly across multiple seeds.
 
 ## Reference Image → Procedural Object Workflow
 
-Use this workflow when translating a reference image into a procedural asset. Apply it to objects, characters, plants, structures, and environmental elements; adapt implementation details to this skill's pixel-art style, engine, and asset constraints. Preserve the reference's defining visual features while producing controlled, repeatable variation.
+When the user provides a reference image or asks to convert one into an asset, dispatch `agents/image-to-procedural-agent.md` after Wave 2. It creates the asset module and reports any `THEME` keys and catalog/factory registration needed; the orchestrator integrates those changes without duplicating its implementation work. For requests that do not involve a reference image, use `object-agent` for procedural props.
+
+The image-to-procedural agent follows this workflow for objects, characters, plants, structures, and environmental elements. Adapt implementation details to this skill's pixel-art style, engine, and asset constraints. Preserve the reference's defining visual features while producing controlled, repeatable variation.
 
 ### 1. Understand the Reference and Project Context
 
