@@ -61,4 +61,53 @@ This skill is an **orchestrator**. It dispatches small, independent agents, each
 
 ## Reference Image → Procedural Object Workflow
 
-When converting a reference image into a procedural asset, first follow the general workflow in `image_to_procedural_standard.md`, then apply the project-specific conventions in `references/image-to-procedural-guide.md`. Preserve the reference's defining features, use deterministic variation where applicable, and visually verify the result at its intended display size before integration.
+Use this workflow when translating a reference image into a procedural asset. Apply it to objects, characters, plants, structures, and environmental elements; adapt implementation details to this skill's pixel-art style, engine, and asset constraints. Preserve the reference's defining visual features while producing controlled, repeatable variation.
+
+### 1. Understand the Reference and Project Context
+
+Before creating geometry or code:
+
+1. **Identify visual features:** note the silhouette, proportions, distinctive parts, materials, and details that make the asset recognizable. Do not assume one category or layer order applies to every asset.
+2. **Understand intended use:** check display size, perspective, background or ground surface, palette, lighting direction, and similar assets in the project. Follow existing project conventions.
+3. **Set canvas bounds:** define the drawing area and safety margin based on the asset size and possible variation. Keep important parts from being clipped.
+4. **Choose a suitable representation:** use separate layers or components when they help with depth and draw order; use direct shapes for simple assets. Order components back-to-front only when overlap requires it.
+5. **Separate identity from variation:** preserve identifying features; vary only parameters that do not change the asset's type or readability.
+
+### 2. Design the Procedural Model
+
+Translate observations into reusable geometry rules rather than copying coordinates from a single image:
+
+1. Choose a meaningful anchor for the asset (such as its ground contact, center, or a joint) and calculate components relative to it.
+2. Use the project's coordinate system and projection. Components that must meet or align should share geometry functions or parameters to prevent gaps and offsets.
+3. Define structure, ranges, and parameter relationships before adding detail: part sizes, component counts, curvature, density, thickness, and variation limits.
+4. Ensure variations remain plausible at minimum and maximum values, not only at their defaults.
+5. Do not add random details unsupported by the reference or details that damage the silhouette and readability.
+
+### 3. Style, Color, and Rendering
+
+- Follow the visual style, palette, and color conventions already used by the project. When the project provides a named theme or palette, use it instead of scattering color values through drawing logic.
+- Organize colors by visual function (for example, highlight, base, shadow, and accent); choose names and ramp sizes to fit the asset and project.
+- Keep lighting direction, contrast, and material boundaries consistent with the reference and surrounding assets.
+- Use outlines, antialiasing, buffers, or other edge techniques appropriate to the project's style. For pixel art, keep edges crisp and avoid unintended fringe colors.
+- Ensure details remain visible at the intended display size; do not rely on magnification to hide issues.
+
+### 4. Implementation
+
+1. Follow the project's existing APIs, file structure, helpers, asset formats, and export patterns. Avoid new contracts or dependencies unless needed.
+2. Make output deterministic when assets use random variation: the same inputs should produce the same output. Use the project's seeded RNG when available; separate shape variation from texture when that improves stability.
+3. Use resolution, coordinate rounding, and smoothing settings appropriate to the output style. For pixel art, keep pixel coordinates consistent and prevent unintended blur.
+4. Handle optional features such as shadows, masks, or layers according to existing contracts; check for their presence before calling them when they are truly optional.
+5. Keep parameters bounded and meaningful. Provide safe defaults and validate limits when generator inputs may come from outside the project.
+
+### 5. Verification and Iteration
+
+Inspect the output at its intended display size and at a suitable magnification for detail. If the asset has seeded variation, test several seeds, including boundary values:
+
+- [ ] Silhouette, proportions, and identifying features read at the intended scale.
+- [ ] Position, anchor, and overlaps match the scene context.
+- [ ] Details, materials, colors, and lighting fit the reference and project style.
+- [ ] No important part is clipped; there are no unintended gaps or rendering artifacts.
+- [ ] Seed variations remain recognizable as the same asset and do not produce broken geometry.
+- [ ] The asset works through the project's integration path, including supported optional features.
+
+Fix issues from large forms to small: silhouette and proportions first, followed by structure, color, and detail. After verification, integrate the asset and update relevant project documentation or catalogs. For this repository's specific object conventions and examples, also follow `references/image-to-procedural-guide.md`.
