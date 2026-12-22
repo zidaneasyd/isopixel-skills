@@ -41,7 +41,8 @@ Keduanya sengaja dipisah: gunakan template untuk memulai scene baru, dan example
   - `tile-boundaries.md`: aturan batas resmi antar 5 tile.
   - `reflection.md`: API pantulan objek statis dengan mask per kolam dan distorsi noise.
   - `ui-standard.md`: standar UI terpadu (toolbar kaca gelap bawah + panel inspektor 5 tile kiri).
-  - `image-to-procedural-guide.md`: panduan mengubah referensi gambar menjadi objek prosedural.
+  - `image-to-procedural-guide.md`: panduan implementasi khusus proyek untuk mengubah referensi gambar menjadi objek prosedural.
+- `image_to_procedural_standard.md`: standar umum untuk proses image-to-procedural; gunakan sebagai acuan awal sebelum menerapkan panduan implementasi proyek.
 - `templates/iso-terrain-engine.html`: engine/editor HTML siap pakai dengan inspektor 5 tile, pengacakan noise deterministik (`rng(seed)`), dan warna nativ tunggal (`THEME`) untuk filter `pagi`/`siang`/`sore`/`malam`.
 
 ## Catatan Perubahan

@@ -61,4 +61,4 @@ This skill is an **orchestrator**. It dispatches small, independent agents, each
 
 ## Reference Image → Procedural Object Workflow
 
-When converting a reference photo or illustration into a **pure procedural** pixel-art object (seeded height, curvature, branching/fronds, multi-pass shading, zero static RLE), follow `references/image-to-procedural-guide.md` and visually verify 3 seeds over the target ground color before porting to JS.
+When converting a reference image into a procedural asset, first follow the general workflow in `image_to_procedural_standard.md`, then apply the project-specific conventions in `references/image-to-procedural-guide.md`. Preserve the reference's defining features, use deterministic variation where applicable, and visually verify the result at its intended display size before integration.
